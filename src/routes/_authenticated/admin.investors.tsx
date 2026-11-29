@@ -758,6 +758,7 @@ function InvestorPanel({ investor, email }: { investor: InvestorSummary; email: 
             <p
               id="cash-note-hint"
               aria-live="polite"
+              aria-atomic="true"
               className={amountTouched && !cashNoteValid ? "text-xs text-[var(--bear)]" : "text-[11px] text-muted-foreground"}
             >
               {amountTouched && !cashNoteValid ? t("errAdminNoteRequired") : t("adminNoteRequiredHint")}
@@ -861,6 +862,7 @@ function InvestorPanel({ investor, email }: { investor: InvestorSummary; email: 
         <p
           id="unit-note-hint"
           aria-live="polite"
+          aria-atomic="true"
           className={
             unitsTouched && !isValidAdminNote(unitNote)
               ? "mt-2 text-xs text-[var(--bear)]"
