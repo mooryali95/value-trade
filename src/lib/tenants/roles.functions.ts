@@ -1,14 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-export type AppRole =
-  | "platform_admin"
-  | "shariah_board"
-  | "company_owner"
-  | "brand_manager"
-  | "trader";
+import type { AppRole, CompanyRole } from "./roles";
 
-export type CompanyRole = "owner" | "finance" | "shariah" | "trader" | "viewer";
+export type { AppRole, CompanyRole } from "./roles";
 
 export type MyRoles = {
   userId: string;

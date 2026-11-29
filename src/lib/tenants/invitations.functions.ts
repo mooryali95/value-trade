@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { writeAudit } from "@/lib/audit/audit.server";
 import { toStableError } from "@/lib/ops/errors.server";
+import { CompanyRoleSchema } from "./roles";
 
 /**
  * Company invitations.
@@ -24,7 +25,7 @@ import { toStableError } from "@/lib/ops/errors.server";
 // always built from the server-side canonical origin (lib/ops/origin.server).
 const LegacyOrigin = z.string().max(2048).optional();
 
-const CompanyRoleEnum = z.enum(["owner", "finance", "shariah", "trader", "viewer"]);
+const CompanyRoleEnum = CompanyRoleSchema;
 
 const CreateInput = z.object({
   companyId: z.string().uuid(),
