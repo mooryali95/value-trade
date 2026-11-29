@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { writeAudit } from "@/lib/audit/audit.server";
+import { parseAdjustInput } from "./cash-input";
 
 /**
  * Cash movements. The balance shown anywhere in the app is always the
@@ -29,30 +30,7 @@ export const listCashLedger = createServerFn({ method: "GET" })
     return rows ?? [];
   });
 
-const AdjustInput = z.object({
-  userId: z.string().uuid(),
-  kind: z.enum(["deposit", "withdrawal", "adjustment"]),
-  amount: z.number().positive().max(1_000_000_000),
-  note: z.string().max(280).optional(),
-});
-
-/**
- * The amount is a positive number of whole cents; the direction comes from
- * the kind (a withdrawal is posted negative). Malformed input is a stable
- * code, never a validation dump.
- */
-export function parseAdjustInput(input: unknown): z.infer<typeof AdjustInput> {
-  const parsed = AdjustInput.safeParse(input);
-  if (!parsed.success) {
-    const field = parsed.error.issues[0]?.path[0];
-    if (field === "amount") throw new Error("INVALID_AMOUNT");
-    if (field === "userId") throw new Error("USER_NOT_FOUND");
-    throw new Error("INVALID_INPUT");
-  }
-  const cents = Math.round(parsed.data.amount * 100);
-  if (!Number.isSafeInteger(cents) || cents / 100 !== parsed.data.amount) throw new Error("INVALID_AMOUNT");
-  return parsed.data;
-}
+export { parseAdjustInput } from "./cash-input";
 
 /**
  * Codes post_cash_movement raises that are safe to show to the admin.

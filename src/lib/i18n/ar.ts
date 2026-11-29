@@ -632,6 +632,11 @@ export const ar = {
   currentCash: "الرصيد النقدي الحالي",
   cashAmountInvalid: "أدخل مبلغًا أكبر من صفر وحتى 1,000,000,000 وبخانتين عشريتين كحد أقصى.",
   cashNoteOptional: "ملاحظة (اختيارية)",
+  adminNoteRequiredLabel: "سبب العملية (إلزامي)",
+  adminCashNoteLabel: "سبب الإيداع/السحب (إلزامي)",
+  adminUnitNoteLabel: "سبب إصدار الوحدات (إلزامي)",
+  adminNoteRequiredHint: "اكتب سببًا واضحًا من 5 أحرف على الأقل؛ يُحفظ في السجل وسجل التدقيق.",
+  errAdminNoteRequired: "سبب العملية إلزامي: اكتب 5 أحرف على الأقل.",
   cashDeposit: "إيداع",
   cashWithdraw: "سحب",
   confirmDepositTitle: "تأكيد الإيداع",
@@ -1134,6 +1139,7 @@ export const ar = {
   d_rulingConflict: "يسري على هذا الرمز حكم غير «متوافق». يؤدي الاعتماد إلى استبداله؛ فحدّد المربع واذكر السبب في الملاحظة (10 أحرف على الأقل).",
   d_replaceRuling: "استبدال الحكم الساري",
   d_errRulingConflict: "يسري على هذا الرمز حكم شرعي مختلف. أكّد أن اعتمادك يستبدله واذكر السبب.",
+  d_errFourEyes: "لا يمكنك مراجعة طلب قدّمته أو طلب من شركة أنت عضو فيها. يجب أن يبتّ فيه مراجع آخر.",
   d_errRulingChangeReason: "يتطلب استبدال الحكم سببًا لا يقل عن 10 أحرف.",
   d_errNotApproved: "هذا الطلب ليس بانتظار الإدراج.",
   d_errNotHalal: "الحكم الشرعي الساري ليس «متوافقًا»، ويجب أن يصدر المراجع الشرعي حكمه قبل الإدراج.",
@@ -1469,6 +1475,8 @@ export const ar = {
   fl_auditKind_investor: "مستثمر",
   fl_auditKind_join: "الانضمام إلى شركة",
   fl_auditKind_new_company: "شركة جديدة",
+  sim_fundsLabel: "أموال تجريبية",
+  sim_fundsBody: "جميع الأرصدة والمبالغ المعروضة هنا محاكاة لأغراض العرض فقط، ولا تمثل أموالًا حقيقية أو قابلة للسحب.",
 } as const;
 
 export type Key = keyof typeof ar;

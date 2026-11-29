@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { writeAudit } from "@/lib/audit/audit.server";
+import { parseRequiredAdminNote } from "@/lib/admin/admin-note";
 import { isValidLimitPrice, isValidOrderQty, isValidReferencePrice } from "@/lib/trading/calc";
 
 /**
@@ -86,16 +87,15 @@ export function parseIssueUnitsInput(input: unknown): {
   symbol: string;
   qty: number;
   price: number;
-  note?: string;
+  note: string;
 } {
   const { userId, symbol, qty, price, note } = (input ?? {}) as Record<string, unknown>;
   if (!z.string().uuid().safeParse(userId).success) throw new Error("USER_NOT_FOUND");
   const sym = parseSymbol(symbol);
   if (!isValidOrderQty(qty)) throw new Error("INVALID_QTY");
   if (!isValidLimitPrice(price) || price > 1_000_000_000) throw new Error("INVALID_PRICE");
-  if (note !== undefined && (typeof note !== "string" || note.length > 280)) throw new Error("INVALID_INPUT");
-  const trimmed = typeof note === "string" ? note.trim() : "";
-  return { userId: userId as string, symbol: sym, qty, price, ...(trimmed ? { note: trimmed } : {}) };
+  // Every issuance carries a justification for the ledger and audit trail.
+  return { userId: userId as string, symbol: sym, qty, price, note: parseRequiredAdminNote(note) };
 }
 
 export function parsePublishInput(input: unknown): { symbol: string; published: boolean } {

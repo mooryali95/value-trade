@@ -156,21 +156,23 @@ describe("listing tools", () => {
     expect(() => parseReferencePriceInput({ symbol: "ACM", price: 0 })).toThrow(/^INVALID_PRICE$/);
     expect(() => parseIssueUnitsInput({ userId: USER, symbol: "ACM", qty: 1.5, price: 10 })).toThrow(/^INVALID_QTY$/);
     expect(() => parseIssueUnitsInput({ userId: "x", symbol: "ACM", qty: 1, price: 10 })).toThrow(/^USER_NOT_FOUND$/);
-    expect(parseIssueUnitsInput({ userId: USER, symbol: "acm", qty: 5, price: 10, note: "  " })).toEqual({
-      userId: USER, symbol: "ACM", qty: 5, price: 10,
+    expect(() => parseIssueUnitsInput({ userId: USER, symbol: "acm", qty: 5, price: 10, note: "  " })).toThrow(/^ADMIN_NOTE_REQUIRED$/);
+    expect(() => parseIssueUnitsInput({ userId: USER, symbol: "acm", qty: 5, price: 10 })).toThrow(/^ADMIN_NOTE_REQUIRED$/);
+    expect(parseIssueUnitsInput({ userId: USER, symbol: "acm", qty: 5, price: 10, note: " IPO tranche A " })).toEqual({
+      userId: USER, symbol: "ACM", qty: 5, price: 10, note: "IPO tranche A",
     });
   });
 
   it("issueUnits calls issue_units for the verified admin and passes engine codes through", async () => {
     state.adminRpc = { data: "iss-1", error: null };
-    const res = await call(issueUnits, { userId: USER, symbol: "acm", qty: 100, price: 25 });
+    const res = await call(issueUnits, { userId: USER, symbol: "acm", qty: 100, price: 25, note: "IPO tranche A" });
     expect(res).toEqual({ issuanceId: "iss-1", symbol: "ACM", qty: 100 });
     expect(adminCalls.rpc[0]).toMatchObject({ name: "issue_units", args: { _actor_id: "admin-1", _user_id: USER, _symbol: "ACM", _qty: 100, _price: 25 } });
 
     state.adminRpc = { data: null, error: { message: "INSTRUMENT_NOT_FOUND" } };
-    await expect(call(issueUnits, { userId: USER, symbol: "NOPE", qty: 1, price: 1 })).rejects.toThrow(/^INSTRUMENT_NOT_FOUND$/);
+    await expect(call(issueUnits, { userId: USER, symbol: "NOPE", qty: 1, price: 1, note: "IPO tranche A" })).rejects.toThrow(/^INSTRUMENT_NOT_FOUND$/);
     state.adminRpc = { data: null, error: { message: 'relation "x" does not exist' } };
-    await expect(call(issueUnits, { userId: USER, symbol: "ACM", qty: 1, price: 1 })).rejects.toThrow(/^INTERNAL_ERROR$/);
+    await expect(call(issueUnits, { userId: USER, symbol: "ACM", qty: 1, price: 1, note: "IPO tranche A" })).rejects.toThrow(/^INTERNAL_ERROR$/);
   });
 
   it("setReferencePrice needs a platform admin and goes through set_reference_price (audited in SQL)", async () => {
@@ -259,6 +261,15 @@ describe("listing truth: approval, publishing, rulings", () => {
     await expect(call(reviewSubmission, { submissionId: SUB_ID, status: "approved" })).rejects.toThrow(/^SYMBOL_TAKEN$/);
     state.adminRpc = { data: null, error: { message: 'relation "x" does not exist' } };
     await expect(call(reviewSubmission, { submissionId: SUB_ID, status: "approved" })).rejects.toThrow(/^INTERNAL_ERROR$/);
+  });
+
+  it("four-eyes: the submitter or a member of the submitting company cannot review it", async () => {
+    state.adminRows.product_submissions = [{ submitted_by: "admin-1", company_id: "c-1" }];
+    await expect(call(reviewSubmission, { submissionId: SUB_ID, status: "approved" })).rejects.toThrow(/^REVIEW_FOUR_EYES_VIOLATION$/);
+    state.adminRows.product_submissions = [{ submitted_by: "owner-1", company_id: "c-1" }];
+    state.adminRows.company_members = [{ user_id: "admin-1" }];
+    await expect(call(reviewSubmission, { submissionId: SUB_ID, status: "approved" })).rejects.toThrow(/^REVIEW_FOUR_EYES_VIOLATION$/);
+    expect(adminCalls.rpc).toEqual([]);
   });
 
   it("a rejection needs a reason, and only a Shariah reviewer decides", async () => {

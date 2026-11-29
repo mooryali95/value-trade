@@ -1,3 +1,4 @@
+import { SimulatedFundsNotice } from "@/components/simulated-funds-notice";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -337,6 +338,7 @@ function PortfolioPage() {
 
   return (
     <AppShell>
+      <SimulatedFundsNotice />
       <PageHeader
         eyebrow={t("portfolio")}
         title={t("portfolio")}

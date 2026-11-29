@@ -4,10 +4,9 @@
  * Gateway (Responses API, raw HTTP). Server-only.
  */
 import { loadPublicInstrument, loadRecentTrades, loadShariahRulings } from "@/lib/market/public-market.server";
+import { isDisclosedSubmission, selectOfferingDocuments } from "./offering-documents";
 
 export type AssistantFile = { filename: string; dataUrl: string };
-const MAX_PDFS = 3;
-const MAX_PDF_BYTES = 8 * 1024 * 1024;
 
 function toBase64(buf: ArrayBuffer): string {
   const b = new Uint8Array(buf); let s = "";
@@ -34,18 +33,19 @@ export async function buildInstrumentContext(slug: string): Promise<{ symbol: st
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: brand } = await supabaseAdmin
-      .from("brands").select("source_submission_id").eq("symbol", i.symbol).eq("published", true).maybeSingle();
+      .from("brands").select("published, source_submission_id").eq("symbol", i.symbol).eq("published", true).maybeSingle();
     if (brand?.source_submission_id) {
       const [{ data: sub }, { data: files }] = await Promise.all([
-        supabaseAdmin.from("product_submissions").select("prospectus_url, submitted_at").eq("id", brand.source_submission_id).maybeSingle(),
-        supabaseAdmin.from("submission_documents").select("file_name, file_path, mime_type, size_bytes, created_at").eq("submission_id", brand.source_submission_id),
+        supabaseAdmin.from("product_submissions").select("id, status, prospectus_url, submitted_at").eq("id", brand.source_submission_id).maybeSingle(),
+        supabaseAdmin.from("submission_documents").select("submission_id, file_name, file_path, mime_type, size_bytes, created_at").eq("submission_id", brand.source_submission_id),
       ]);
+      // Only documents of a published instrument with a listed submission.
+      const { listed, attachable } = selectOfferingDocuments(brand, sub, files);
       const parts: string[] = [];
-      if (sub?.prospectus_url) parts.push(`Prospectus link: ${sub.prospectus_url} (content not loaded)`);
-      for (const f of files ?? []) {
-        const isPdf = f.mime_type === "application/pdf" && (f.size_bytes ?? 0) <= MAX_PDF_BYTES && pdfs.length < MAX_PDFS;
+      if (sub?.prospectus_url && isDisclosedSubmission(brand, sub)) parts.push(`Prospectus link: ${sub.prospectus_url} (content not loaded)`);
+      for (const f of listed) {
         let loaded = false;
-        if (isPdf) {
+        if (attachable.includes(f)) {
           const { data: blob } = await supabaseAdmin.storage.from("submission-docs").download(f.file_path);
           if (blob) { pdfs.push({ filename: f.file_name, dataUrl: `data:application/pdf;base64,${toBase64(await blob.arrayBuffer())}` }); loaded = true; }
         }

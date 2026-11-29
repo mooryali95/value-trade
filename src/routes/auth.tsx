@@ -7,7 +7,7 @@ import { lovable } from "@/integrations/lovable/index";
 import { useI18n } from "@/lib/i18n";
 import { useErrorMessage } from "@/hooks/use-error-message";
 import { BrandMark } from "@/components/brand-mark";
-import { ENABLE_LEGACY_SELF_SIGNUP } from "@/lib/config/feature-flags";
+import { ENABLE_GOOGLE_SIGN_IN, ENABLE_LEGACY_SELF_SIGNUP } from "@/lib/config/feature-flags";
 import { authErrorCode, authRedirectErrorCode } from "@/lib/security/auth-errors";
 import { passwordIssue } from "@/lib/security/password-policy";
 import { consumePostAuthRedirect, safeRedirect, stashPostAuthRedirect } from "@/lib/security/redirect";
@@ -371,20 +371,24 @@ function AuthPage() {
               </form>
             )}
 
-            <div className="my-5 flex items-center gap-3 text-[10px] uppercase tracking-wider text-muted-foreground">
-              <div className="h-px flex-1 bg-border" />
-              {t("orContinueWith")}
-              <div className="h-px flex-1 bg-border" />
-            </div>
+            {ENABLE_GOOGLE_SIGN_IN && (
+              <>
+                <div className="my-5 flex items-center gap-3 text-[10px] uppercase tracking-wider text-muted-foreground">
+                  <div className="h-px flex-1 bg-border" />
+                  {t("orContinueWith")}
+                  <div className="h-px flex-1 bg-border" />
+                </div>
 
-            <button
-              onClick={handleGoogle}
-              disabled={loading}
-              className="inline-flex w-full items-center justify-center gap-2.5 rounded-md border border-border bg-card py-2.5 text-sm font-medium text-ink shadow-sm transition hover:border-primary/60 hover:bg-secondary disabled:opacity-70"
-            >
-              <GoogleIcon />
-              {t("google")}
-            </button>
+                <button
+                  onClick={handleGoogle}
+                  disabled={loading}
+                  className="inline-flex w-full items-center justify-center gap-2.5 rounded-md border border-border bg-card py-2.5 text-sm font-medium text-ink shadow-sm transition hover:border-primary/60 hover:bg-secondary disabled:opacity-70"
+                >
+                  <GoogleIcon />
+                  {t("google")}
+                </button>
+              </>
+            )}
           </div>
         </main>
       </div>

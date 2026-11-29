@@ -180,6 +180,8 @@ test("investor onboarding: request -> approval -> invite link -> activation -> d
     // Activation opened the investor's panel.
     await expect(admin.getByText(t("tradingActive"), { exact: true })).toBeVisible();
     await admin.getByLabel(t("amount"), { exact: true }).fill(String(depositAmount));
+    // A reason is required for every admin cash movement.
+    await admin.getByLabel(t("adminCashNoteLabel"), { exact: true }).fill("e2e onboarding deposit");
     await admin.getByRole("button", { name: t("cashDeposit"), exact: true }).click();
 
     const dialog = confirmDialog(admin);

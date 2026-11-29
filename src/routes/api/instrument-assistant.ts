@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { getPublicClient } from "@/lib/trading/book.server";
 import { checkRateLimit } from "@/lib/security/rate-limit.server";
+import { ENABLE_INSTRUMENT_ASSISTANT } from "@/lib/config/feature-flags";
 import { buildInstrumentContext, streamAnswer } from "@/lib/assistant/instrument-assistant.server";
 
 /** Daily questions per signed-in user. */
@@ -20,6 +21,7 @@ export const Route = createFileRoute("/api/instrument-assistant")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        if (!ENABLE_INSTRUMENT_ASSISTANT) return err(503, "ASSISTANT_DISABLED");
         const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
         if (!token) return err(401, "UNAUTHENTICATED");
         const { data: claims } = await getPublicClient().auth.getClaims(token);
