@@ -10,7 +10,7 @@ import {
 } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getCookie } from "@tanstack/react-start/server";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -24,6 +24,8 @@ import {
   type Lang,
 } from "../lib/i18n";
 import { SITE, canonicalUrl } from "@/lib/config/site";
+import { isPrivateMode, privateModeDecision, privateRobotsValue } from "@/lib/config/private-mode";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { AppModeProvider } from "@/lib/nav/app-mode";
 import { supabase } from "../integrations/supabase/client";
 import { Toaster } from "@/components/ui/sonner";
@@ -139,6 +141,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         { name: "twitter:title", content: SITE_TITLE },
         { name: "twitter:description", content: SITE_DESCRIPTION },
         { name: "twitter:image", content: OG_IMAGE },
+        ...(privateRobotsValue(isPrivateMode())
+          ? [{ name: "robots", content: privateRobotsValue(isPrivateMode()) as string }]
+          : []),
       ],
       links: [
         {
@@ -200,6 +205,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <AppModeProvider>
         <ConfirmProvider>
+          <PrivateModeGate />
           <Outlet />
           <CookieConsent />
           <Toaster />
@@ -207,4 +213,39 @@ function RootComponent() {
       </AppModeProvider>
     </QueryClientProvider>
   );
+}
+
+/**
+ * Private mode (VITE_PRIVATE_MODE, default OFF): sends anonymous visitors on
+ * the public market routes to /auth once the browser session is known —
+ * after hydration, like the `_authenticated` layout, so SSR markup never
+ * mismatches. Renders nothing.
+ */
+function PrivateModeGate() {
+  const enabled = isPrivateMode();
+  // null until the browser session is known; never read when disabled.
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let mounted = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (mounted) setSignedIn(!!data.session);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
+      if (mounted) setSignedIn(!!session);
+    });
+    return () => {
+      mounted = false;
+      sub.subscription.unsubscribe();
+    };
+  }, [enabled]);
+  const navigate = useNavigate();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const href = useRouterState({ select: (s) => s.location.href });
+  const decision = privateModeDecision({ enabled, pathname, signedIn });
+  useEffect(() => {
+    if (decision !== "redirect") return;
+    void navigate({ to: "/auth", search: { redirect: href }, replace: true });
+  }, [decision, href, navigate]);
+  return null;
 }

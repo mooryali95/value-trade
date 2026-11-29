@@ -18,3 +18,30 @@
  * "allow new users to sign up" is separate (Lovable Cloud auth settings).
  */
 export const ENABLE_LEGACY_SELF_SIGNUP = false;
+
+/**
+ * Controls whether the "Continue with Google" button is shown on /auth.
+ *
+ * Invite-only pilot: Google OAuth would let any Google account create a
+ * profile without going through /request-access, so it is OFF by default,
+ * consistent with ENABLE_LEGACY_SELF_SIGNUP. Hiding the button is only the
+ * UI half; the owner must also disable the Google provider and new-user
+ * signups in the Supabase Auth settings (docs/internal-ipo/pilot-owner-actions.md).
+ */
+export const ENABLE_GOOGLE_SIGN_IN = false;
+
+/**
+ * Kill switch for the investor assistant endpoint (/api/instrument-assistant).
+ * ON by default (current behaviour). Set to `false` to make the endpoint
+ * return 503 ASSISTANT_DISABLED without calling the AI gateway.
+ */
+export const ENABLE_INSTRUMENT_ASSISTANT = true;
+
+/**
+ * Temporary four-eyes guard on the Shariah review of product submissions
+ * (reviewSubmission): the reviewer may not be the submitter nor a member of
+ * the submitting company (REVIEW_FOUR_EYES_VIOLATION). Server-side only, it
+ * touches no anonymous flow; set to `false` to fall back to the database
+ * function's own checks. Remove once review_submission enforces it in SQL.
+ */
+export const ENFORCE_REVIEW_FOUR_EYES = true;

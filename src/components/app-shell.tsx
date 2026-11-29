@@ -31,6 +31,7 @@ import { AccountStatusBanner } from "@/components/account-status-banner";
 import { useMyRoles } from "@/hooks/use-my-roles";
 import { useAppMode } from "@/lib/nav/app-mode";
 import { CommandPalette } from "@/components/command-palette";
+import { isPrivateMode, showNavLink } from "@/lib/config/private-mode";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import {
   DropdownMenu,
@@ -221,7 +222,14 @@ export function AppShell({
       : []),
   ];
 
-  const primary = !signedIn ? investorNav : mode === "brand" ? brandNav : mode === "platform" ? platformNav : investorNav;
+  const privateMode = isPrivateMode();
+  const primary = !signedIn
+    ? investorNav.filter((i) => showNavLink(i.to, signedIn, privateMode))
+    : mode === "brand"
+      ? brandNav
+      : mode === "platform"
+        ? platformNav
+        : investorNav;
 
   // Universal, mode-independent account items (signed-in only).
   const accountGroup: NavItem[] = signedIn
@@ -422,6 +430,9 @@ function FooterLink({ to, search, children }: { to: string; search?: Record<stri
 
 function SiteFooter() {
   const { t } = useI18n();
+  // Private mode hides the market links from visitors (default OFF).
+  const footerSignedIn = useSignedIn();
+  const showMarket = showNavLink("/market", footerSignedIn, isPrivateMode());
   return (
     <footer className="mt-16 border-t border-border/60 bg-stone">
       <div className="mx-auto grid max-w-[1600px] grid-cols-2 gap-x-6 gap-y-8 px-4 py-10 md:px-6 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
@@ -429,13 +440,15 @@ function SiteFooter() {
           <BrandMark size={34} />
           <p className="mt-4 text-[13px] leading-relaxed text-ink-soft">{t("u_footerAbout")}</p>
         </div>
-        <nav aria-label={t("u_footerMarket")}>
-          <h2 className="mb-2 text-[13px] font-bold text-ink">{t("u_footerMarket")}</h2>
-          <ul className="sm:space-y-0.5">
-            <FooterLink to="/market">{t("nav_market")}</FooterLink>
-            <FooterLink to="/shariah">{t("nav_shariah")}</FooterLink>
-          </ul>
-        </nav>
+        {showMarket ? (
+          <nav aria-label={t("u_footerMarket")}>
+            <h2 className="mb-2 text-[13px] font-bold text-ink">{t("u_footerMarket")}</h2>
+            <ul className="sm:space-y-0.5">
+              <FooterLink to="/market">{t("nav_market")}</FooterLink>
+              <FooterLink to="/shariah">{t("nav_shariah")}</FooterLink>
+            </ul>
+          </nav>
+        ) : null}
         <nav aria-label={t("u_footerGetStarted")}>
           <h2 className="mb-2 text-[13px] font-bold text-ink">{t("u_footerGetStarted")}</h2>
           <ul className="sm:space-y-0.5">

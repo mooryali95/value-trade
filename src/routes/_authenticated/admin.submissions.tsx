@@ -56,6 +56,7 @@ const LIFECYCLE_ERRORS: Partial<Record<string, Key>> = {
   SHARIAH_RULING_REQUIRED: "fx_publishNeedsRuling",
   SHARIAH_NOT_HALAL: "d_errNotHalal",
   REJECTION_REASON_REQUIRED: "rejectionReasonRequired",
+  REVIEW_FOUR_EYES_VIOLATION: "d_errFourEyes",
   BRAND_CAP_REACHED: "d_errBrandCap",
 };
 

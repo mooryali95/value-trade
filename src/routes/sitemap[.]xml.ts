@@ -2,19 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { publicSiteOrigin } from "@/lib/ops/origin.server";
+import { isPrivateMode, sitemapStaticPaths } from "@/lib/config/private-mode";
 
 // Indexable pages only: anything rendered with a noindex robots meta
 // (e.g. /request-access, /auth, /unsubscribe) must not be listed here.
-const PUBLIC_PATHS = [
-  "/",
-  "/market",
-  "/shariah",
-  "/legal/terms",
-  "/legal/risk",
-  "/legal/privacy",
-  "/legal/shariah-disclosures",
-  "/legal/cookies",
-];
+// Private mode (VITE_PRIVATE_MODE) trims this to the landing + legal pages
+// and drops instrument pages; see src/lib/config/private-mode.ts.
 
 /**
  * Published instruments are part of the public surface, so each one gets its
@@ -59,9 +52,10 @@ export const Route = createFileRoute("/sitemap.xml")({
         // Always the canonical public host, whichever host served the request.
         const origin = publicSiteOrigin();
         const now = new Date().toISOString();
-        const brands = await publishedBrandSlugs();
+        const privateMode = isPrivateMode();
+        const brands = privateMode ? [] : await publishedBrandSlugs();
         const urls = [
-          ...PUBLIC_PATHS.map(
+          ...sitemapStaticPaths(privateMode).map(
             (p) => `  <url><loc>${origin}${p}</loc><lastmod>${now}</lastmod></url>`,
           ),
           ...brands.map(

@@ -1,3 +1,4 @@
+import { SimulatedFundsNotice } from "@/components/simulated-funds-notice";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
@@ -52,6 +53,7 @@ export function BrandDashboard() {
 
   return (
     <div dir={dir}>
+      <SimulatedFundsNotice />
       <section className="relative overflow-hidden rounded-2xl border border-border/70 ivory-gradient px-5 py-8 shadow-card sm:px-8 md:py-10">
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-px hairline-gold" />
         <div className="mb-1 text-xs font-semibold text-[var(--gold-ink)]">{t("modeBrand")}</div>

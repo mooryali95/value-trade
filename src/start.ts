@@ -3,12 +3,23 @@ import { createStart, createMiddleware } from "@tanstack/react-start";
 import { renderErrorPage } from "./lib/error-page";
 import { attachSupabaseAuth } from "@/integrations/supabase/auth-attacher";
 import { toBrowserError } from "@/lib/security/browser-error";
+import { isPrivateMode, privateRobotsValue } from "@/lib/config/private-mode";
+import { setResponseHeader } from "@tanstack/react-start/server";
 
 const errorMiddleware = createMiddleware().server(async ({ next, request }) => {
   // /lovable/* routes self-authenticate; bypass any custom logic here.
   const url = new URL(request.url);
   if (url.pathname.startsWith("/lovable/") || url.pathname === "/email/unsubscribe") {
     return next();
+  }
+  // Private mode: keep every page out of search indexes (default OFF).
+  const robots = privateRobotsValue(isPrivateMode());
+  if (robots) {
+    try {
+      setResponseHeader("X-Robots-Tag", robots);
+    } catch {
+      /* no response context (e.g. static asset) */
+    }
   }
   try {
     return await next();

@@ -1,3 +1,4 @@
+import { SimulatedFundsNotice } from "@/components/simulated-funds-notice";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { NotFoundBlock } from "@/components/not-found-block";
@@ -311,6 +312,7 @@ function TradePage({ initial }: { initial: PublicInstrumentDetail }) {
 
   return (
     <AppShell>
+      <SimulatedFundsNotice />
       <PageHeader
         eyebrow={brand.symbol}
         title={`${name} · ${t("nav_trade")}`}

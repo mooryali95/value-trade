@@ -7,6 +7,8 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { toStableError } from "@/lib/ops/errors.server";
 import { isValidOrderQty, isValidReferencePrice } from "@/lib/trading/calc";
+import { ENFORCE_REVIEW_FOUR_EYES } from "@/lib/config/feature-flags";
+import { assertFourEyes } from "./four-eyes";
 
 /**
  * Submission to listing lifecycle (enforced in SQL, see
@@ -281,6 +283,36 @@ export function parseReviewInput(input: unknown): z.infer<typeof ReviewInput> {
 }
 
 /**
+ * Temporary four-eyes check before review_submission (see ./four-eyes.ts).
+ * A missing submission is left to the database function, which reports it
+ * with its own stable code; lookup failures fail closed.
+ */
+async function enforceFourEyes(
+  admin: (typeof import("@/integrations/supabase/client.server"))["supabaseAdmin"],
+  submissionId: string,
+  reviewerId: string,
+) {
+  const { data: sub, error } = await admin
+    .from("product_submissions")
+    .select("submitted_by, company_id")
+    .eq("id", submissionId)
+    .maybeSingle();
+  if (error) throw toStableError("submissions.review.fourEyes", error);
+  if (!sub) return;
+  const { data: members, error: mErr } = await admin
+    .from("company_members")
+    .select("user_id")
+    .eq("company_id", sub.company_id)
+    .eq("user_id", reviewerId);
+  if (mErr) throw toStableError("submissions.review.fourEyes.members", mErr);
+  assertFourEyes({
+    reviewerId,
+    submittedBy: sub.submitted_by,
+    companyMemberIds: (members ?? []).map((m) => m.user_id),
+  });
+}
+
+/**
  * Shariah review of a pending submission, in ONE database transaction
  * (review_submission): approval creates or updates the company's instrument
  * off the market with no reference price, records the reviewer's 'halal'
@@ -296,6 +328,7 @@ export const reviewSubmission = createServerFn({ method: "POST" })
     const { isReviewer } = await callerRoles(context);
     if (!isReviewer) throw new Error("FORBIDDEN");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    if (ENFORCE_REVIEW_FOUR_EYES) await enforceFourEyes(supabaseAdmin, data.submissionId, context.userId);
     const reason = data.reason?.trim() ? data.reason.trim() : null;
     const { data: rows, error } = await supabaseAdmin.rpc("review_submission" as never, {
       _submission_id: data.submissionId,

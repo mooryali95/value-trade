@@ -639,6 +639,11 @@ export const en: Record<Key, string> = {
   currentCash: "Current cash balance",
   cashAmountInvalid: "Enter an amount greater than 0, up to 1,000,000,000, with at most 2 decimals.",
   cashNoteOptional: "Note (optional)",
+  adminNoteRequiredLabel: "Reason (required)",
+  adminCashNoteLabel: "Cash movement reason (required)",
+  adminUnitNoteLabel: "Unit issuance reason (required)",
+  adminNoteRequiredHint: "Enter a clear reason of at least 5 characters; it is stored in the ledger and audit log.",
+  errAdminNoteRequired: "A reason is required: enter at least 5 characters.",
   cashDeposit: "Deposit",
   cashWithdraw: "Withdraw",
   confirmDepositTitle: "Confirm deposit",
@@ -1141,6 +1146,7 @@ export const en: Record<Key, string> = {
   d_rulingConflict: "A ruling other than compliant is in force for this symbol. Approving replaces it: tick the box and give the reason in the note (at least 10 characters).",
   d_replaceRuling: "Replace the ruling in force",
   d_errRulingConflict: "A different Shariah ruling is in force for this symbol. Confirm that your approval replaces it, and give a reason.",
+  d_errFourEyes: "You cannot review a submission you made or one from a company you belong to. Another reviewer must decide it.",
   d_errRulingChangeReason: "Replacing a ruling needs a reason of at least 10 characters.",
   d_errNotApproved: "This submission is not awaiting listing.",
   d_errNotHalal: "The Shariah ruling in force is not compliant. A Shariah reviewer must rule before the listing.",
@@ -1476,5 +1482,7 @@ export const en: Record<Key, string> = {
   fl_auditKind_investor: "Investor",
   fl_auditKind_join: "Join a company",
   fl_auditKind_new_company: "New company",
+  sim_fundsLabel: "Simulated funds",
+  sim_fundsBody: "All balances and amounts shown here are simulated for demonstration only and do not represent real or withdrawable money.",
 };
 export default en;

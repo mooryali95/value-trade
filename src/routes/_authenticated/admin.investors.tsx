@@ -1,3 +1,4 @@
+import { SimulatedFundsNotice } from "@/components/simulated-funds-notice";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -31,6 +32,7 @@ import { Num } from "@/components/num";
 import { fill } from "@/lib/account/fill";
 import { formatDay, formatDayTime } from "@/lib/account/dates";
 import { adjustCash } from "@/lib/trading/cash.functions";
+import { ADMIN_NOTE_MAX_LENGTH, ADMIN_NOTE_MIN_LENGTH, isValidAdminNote } from "@/lib/admin/admin-note";
 import {
   issueUnits,
   listAdminInstruments,
@@ -102,6 +104,7 @@ function AdminInvestorsPage() {
 
   return (
     <AppShell>
+      <SimulatedFundsNotice />
       <PageHeader
         eyebrow={t("modePlatform")}
         title={t("nav_investors")}
@@ -520,7 +523,7 @@ function InvestorPanel({ investor, email }: { investor: InvestorSummary; email: 
   });
 
   const cashMut = useMutation({
-    mutationFn: (v: { kind: "deposit" | "withdrawal"; amount: number; note?: string }) =>
+    mutationFn: (v: { kind: "deposit" | "withdrawal"; amount: number; note: string }) =>
       adjustFn({ data: { userId: investor.userId, ...v } }),
     onSuccess: (res) => {
       const msg = t("cashPosted").replace("{balance}", formatCurrency(Number(res.balance), false, lang));
@@ -539,6 +542,8 @@ function InvestorPanel({ investor, email }: { investor: InvestorSummary; email: 
     },
   });
 
+  const cashNoteValid = isValidAdminNote(note);
+
   const [unitSymbol, setUnitSymbol] = useState("");
   const [unitQty, setUnitQty] = useState("");
   const [unitPrice, setUnitPrice] = useState("");
@@ -551,10 +556,10 @@ function InvestorPanel({ investor, email }: { investor: InvestorSummary; email: 
     ? "symbolInvalid"
     : unitQtyError
       ? "unitsQtyInvalid"
-      : unitPriceError;
+      : unitPriceError ?? (isValidAdminNote(unitNote) ? null : "errAdminNoteRequired");
 
   const issueMut = useMutation({
-    mutationFn: (v: { symbol: string; qty: number; price: number; note?: string }) =>
+    mutationFn: (v: { symbol: string; qty: number; price: number; note: string }) =>
       issueFn({ data: { userId: investor.userId, ...v } }),
     onSuccess: (res) => {
       const msg = t("unitsIssued").replace("{qty}", String(res.qty)).replace("{symbol}", res.symbol);
@@ -587,7 +592,7 @@ function InvestorPanel({ investor, email }: { investor: InvestorSummary; email: 
       confirmLabel: t("issueUnits"),
       cancelLabel: t("cancel"),
     });
-    if (ok) issueMut.mutate({ symbol: sym, qty, price, note: unitNote.trim() || undefined });
+    if (ok) issueMut.mutate({ symbol: sym, qty, price, note: unitNote.trim() });
   };
 
   const amountValid = validateAmount(amount);
@@ -607,7 +612,7 @@ function InvestorPanel({ investor, email }: { investor: InvestorSummary; email: 
 
   const postCash = async (kind: "deposit" | "withdrawal") => {
     setAmountTouched(true);
-    if (!amountValid) return;
+    if (!amountValid || !cashNoteValid) return;
     const value = Number(amount.trim());
     const formatted = formatCurrency(value, false, lang);
     const ok = await confirm({
@@ -617,7 +622,7 @@ function InvestorPanel({ investor, email }: { investor: InvestorSummary; email: 
       cancelLabel: t("cancel"),
       tone: kind === "withdrawal" ? "danger" : "default",
     });
-    if (ok) cashMut.mutate({ kind, amount: value, note: note.trim() || undefined });
+    if (ok) cashMut.mutate({ kind, amount: value, note: note.trim() });
   };
 
   const fmtDate = (iso: string | null) => formatDayTime(iso, lang) || "—";
@@ -737,14 +742,26 @@ function InvestorPanel({ investor, email }: { investor: InvestorSummary; email: 
               </p>
             )}
             <label className="block text-[11px] text-muted-foreground">
-              {t("cashNoteOptional")}
+              {t("adminCashNoteLabel")}
               <input
                 value={note}
-                maxLength={280}
+                required
+                minLength={ADMIN_NOTE_MIN_LENGTH}
+                maxLength={ADMIN_NOTE_MAX_LENGTH}
                 onChange={(e) => setNote(e.target.value)}
+                aria-required="true"
+                aria-invalid={amountTouched && !cashNoteValid}
+                aria-describedby="cash-note-hint"
                 className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:border-[var(--gold-deep)]"
               />
             </label>
+            <p
+              id="cash-note-hint"
+              aria-live="polite"
+              className={amountTouched && !cashNoteValid ? "text-xs text-[var(--bear)]" : "text-[11px] text-muted-foreground"}
+            >
+              {amountTouched && !cashNoteValid ? t("errAdminNoteRequired") : t("adminNoteRequiredHint")}
+            </p>
             <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 type="submit"
@@ -820,11 +837,16 @@ function InvestorPanel({ investor, email }: { investor: InvestorSummary; email: 
             />
           </label>
           <label className="block text-[11px] text-muted-foreground">
-            {t("cashNoteOptional")}
+            {t("adminUnitNoteLabel")}
             <input
               value={unitNote}
-              maxLength={280}
+              required
+              minLength={ADMIN_NOTE_MIN_LENGTH}
+              maxLength={ADMIN_NOTE_MAX_LENGTH}
               onChange={(e) => setUnitNote(e.target.value)}
+              aria-required="true"
+              aria-invalid={unitsTouched && !isValidAdminNote(unitNote)}
+              aria-describedby="unit-note-hint"
               className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:border-[var(--gold-deep)]"
             />
           </label>
@@ -836,7 +858,22 @@ function InvestorPanel({ investor, email }: { investor: InvestorSummary; email: 
             {issueMut.isPending ? t("loading") : t("issueUnits")}
           </button>
         </form>
-        {unitsTouched && unitsError && <p className="mt-2 text-xs text-[var(--bear)]">{t(unitsError)}</p>}
+        <p
+          id="unit-note-hint"
+          aria-live="polite"
+          className={
+            unitsTouched && !isValidAdminNote(unitNote)
+              ? "mt-2 text-xs text-[var(--bear)]"
+              : "mt-2 text-[11px] text-muted-foreground"
+          }
+        >
+          {unitsTouched && !isValidAdminNote(unitNote) ? t("errAdminNoteRequired") : t("adminNoteRequiredHint")}
+        </p>
+        {unitsTouched && unitsError && unitsError !== "errAdminNoteRequired" && (
+          <p role="alert" className="mt-2 text-xs text-[var(--bear)]">
+            {t(unitsError)}
+          </p>
+        )}
       </section>
 
       {/* Ledger */}
