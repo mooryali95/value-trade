@@ -10,6 +10,7 @@ import { LuxurySkeleton } from "@/components/luxury-skeleton";
 import { Badge } from "@/components/badge";
 import { LiveRegion } from "@/components/live-region";
 import { Num } from "@/components/num";
+import { slugify } from "@/lib/tenants/slugify";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useI18n, type Key } from "@/lib/i18n";
 import { useErrorMessage } from "@/hooks/use-error-message";
@@ -51,17 +52,6 @@ export const Route = createFileRoute("/_authenticated/access-requests")({
 
 type Row = AccessRequestRow;
 type InvitableRole = (typeof INVITABLE_ROLES)[number];
-
-function slugify(nameEn: string): string {
-  return (
-    nameEn
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/(^-|-$)/g, "")
-      .slice(0, 40) || "company"
-  );
-}
 
 const METHOD_KEY: Record<Row["join_method"], Key> = {
   search: "methodSearch",

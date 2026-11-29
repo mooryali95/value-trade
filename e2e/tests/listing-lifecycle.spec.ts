@@ -37,7 +37,7 @@ test("listing lifecycle: submission -> Shariah approval -> listing with first un
     await company.selectOption(SAMPLE_COMPANY_A.id);
     await owner.getByRole("button", { name: t("wizardNext") }).click();
 
-    await owner.getByLabel(t("brandSymbol")).fill(symbol);
+    await owner.getByLabel(t("ux_offeringSymbol")).fill(symbol);
     await owner.getByLabel(t("nameAr")).fill(nameAr);
     await owner.getByLabel(t("nameEn")).fill(nameEn);
     await owner.getByLabel(t("sector")).selectOption("retail");

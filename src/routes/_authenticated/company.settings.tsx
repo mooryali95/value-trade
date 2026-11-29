@@ -14,6 +14,7 @@ import { useMyRoles } from "@/hooks/use-my-roles";
 import { useConfirm } from "@/components/confirm-dialog";
 import { Badge } from "@/components/badge";
 import { COMPANY_ROLES, INVITABLE_ROLES, companyRoleHintKey, companyRoleKey } from "@/lib/tenants/role-labels";
+import type { CompanyRole, InvitableCompanyRole } from "@/lib/tenants/roles";
 import { formatDay } from "@/lib/account/dates";
 import { BRAND_CAP, companyBrandRows } from "@/lib/tenants/company-brands";
 import { Num } from "@/components/num";
@@ -101,7 +102,7 @@ function CompanySettings() {
   const [newBrand, setNewBrand] = useState("");
   const [newInvite, setNewInvite] = useState({
     email: "",
-    role: "viewer" as "owner" | "finance" | "shariah" | "trader" | "viewer",
+    role: "viewer" as CompanyRole,
   });
 
   const invitesQ = useQuery({
@@ -112,7 +113,7 @@ function CompanySettings() {
   const invalidateInvites = () =>
     qc.invalidateQueries({ queryKey: ["company-invitations", activeId] });
   const inviteMut = useMutation({
-    mutationFn: (v: { email: string; role: "finance" | "shariah" | "trader" | "viewer" }) =>
+    mutationFn: (v: { email: string; role: InvitableCompanyRole }) =>
       createInviteFn({
         data: {
           companyId: activeId!,
@@ -183,7 +184,7 @@ function CompanySettings() {
   const memberRoleMut = useMutation({
     mutationFn: (v: {
       memberId: string;
-      role: "owner" | "finance" | "shariah" | "trader" | "viewer";
+      role: CompanyRole;
     }) => updateMemberRoleFn({ data: v }),
     onSuccess: () => {
       toast.success(t("memberRoleUpdated"));
@@ -525,7 +526,7 @@ function CompanySettings() {
                         if (!newInvite.email.trim() || newInvite.role === "owner" || inviteMut.isPending) return;
                         inviteMut.mutate({
                           email: newInvite.email.trim(),
-                          role: newInvite.role as "finance" | "shariah" | "trader" | "viewer",
+                          role: newInvite.role as InvitableCompanyRole,
                         });
                       }}
                     >

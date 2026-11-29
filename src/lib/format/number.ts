@@ -1,3 +1,4 @@
+// Number formatting (moved from src/lib/format.ts, task F1). Import via "@/lib/format".
 // Number formatting shared by every page.
 //
 // Digits: Latin digits (0-9) in both languages, the app-wide policy (dates

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanZero, formatCurrency, formatInt, formatPct, isolateLtr } from "./format";
+import { cleanZero, formatCurrency, formatInt, formatPct, isolateLtr } from ".";
 import { formatNum } from "@/components/num";
 
 describe("formatCurrency", () => {

@@ -140,5 +140,3 @@ export function pick(lang: Lang, ar: string | null | undefined, en: string | nul
   return (lang === "ar" ? ar || en : en || ar) ?? "";
 }
 
-/** Locale tag for Intl / toLocaleString calls. */
-export const localeTag = (lang: Lang) => (lang === "ar" ? "ar" : "en-US");

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { writeAudit } from "@/lib/audit/audit.server";
 import { toStableError } from "@/lib/ops/errors.server";
+import { CompanyRoleSchema } from "./roles";
 
 /** RLS refusals read as FORBIDDEN; other database text never reaches the browser. */
 function companyError(tag: string, error: { message: string; code?: string | null }): Error {
@@ -96,7 +97,7 @@ export const getCompanyDetails = createServerFn({ method: "GET" })
 const AddMemberInput = z.object({
   companyId: z.string().uuid(),
   userId: z.string().uuid(),
-  role: z.enum(["owner", "finance", "shariah", "trader", "viewer"]),
+  role: CompanyRoleSchema,
 });
 /**
  * People join a company by accepting an invitation (their consent, from a
@@ -145,7 +146,7 @@ export const removeCompanyMember = createServerFn({ method: "POST" })
 
 const UpdateMemberRoleInput = z.object({
   memberId: z.string().uuid(),
-  role: z.enum(["owner", "finance", "shariah", "trader", "viewer"]),
+  role: CompanyRoleSchema,
 });
 /** Owners change a member's role; the DB trigger refuses to demote the last owner. */
 export const updateCompanyMemberRole = createServerFn({ method: "POST" })

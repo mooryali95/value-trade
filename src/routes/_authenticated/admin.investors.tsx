@@ -40,6 +40,8 @@ import {
 } from "@/lib/admin/listing.functions";
 import { validatePrice, validateQty } from "@/components/order-outcome";
 import { isValidReferencePrice } from "@/lib/trading/calc";
+import { EMAIL_RE, MAX_CASH_AMOUNT, SYMBOL_RE, validateAmount } from "@/lib/validation/admin-inputs";
+import { KIND_LABEL, SOURCE_KEY } from "@/components/admin-investors/labels";
 
 export const Route = createFileRoute("/_authenticated/admin/investors")({
   head: () => ({
@@ -62,27 +64,6 @@ export const Route = createFileRoute("/_authenticated/admin/investors")({
   ),
   component: AdminInvestorsPage,
 });
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MAX_CASH_AMOUNT = 1_000_000_000;
-
-/** Amount > 0, at most 1,000,000,000, with at most 2 decimals. */
-function validateAmount(v: string): boolean {
-  const s = v.trim();
-  if (!/^\d+(\.\d{1,2})?$/.test(s)) return false;
-  const n = Number(s);
-  return n > 0 && n <= MAX_CASH_AMOUNT;
-}
-
-const SYMBOL_RE = /^[A-Za-z0-9._-]{1,32}$/;
-
-const KIND_LABEL: Record<string, Key> = {
-  deposit: "cashKindDeposit",
-  withdrawal: "cashKindWithdrawal",
-  order_buy: "cashKindOrderBuy",
-  order_sell: "cashKindOrderSell",
-  adjustment: "cashKindAdjustment",
-};
 
 function AdminInvestorsPage() {
   const { t } = useI18n();
@@ -911,13 +892,6 @@ function InvestorPanel({ investor, email }: { investor: InvestorSummary; email: 
     </div>
   );
 }
-
-const SOURCE_KEY: Record<PendingActivation["source"], Key> = {
-  investor_request: "r_invSourceInvestorRequest",
-  invited_no_account: "r_invSourceInvitedNoAccount",
-  no_role: "r_invSourceNoRole",
-  no_role_never_signed_in: "fx3_srcNoRoleNeverSignedIn",
-};
 
 /**
  * Accounts waiting for trading activation: approved investors (with or

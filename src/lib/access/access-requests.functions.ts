@@ -7,6 +7,7 @@ import { checkRateLimit, clientKeyFromRequest } from "@/lib/security/rate-limit.
 import { toStableError } from "@/lib/ops/errors.server";
 import { normalizeReference, UUID_RE } from "./reference";
 import { parseOr } from "@/lib/security/parse-input";
+import { InvitableCompanyRoleSchema } from "@/lib/tenants/roles";
 
 // NOTE ON THE `as Untyped` CASTS BELOW: the onboarding functions and the
 // access_requests.reference_code column come from migrations that the
@@ -223,7 +224,7 @@ export const listAccessRequests = createServerFn({ method: "GET" })
 
 const ApproveInput = z.object({
   requestId: z.string().uuid(),
-  role: z.enum(["finance", "shariah", "trader", "viewer"]).optional(), // required for search/link
+  role: InvitableCompanyRoleSchema.optional(), // required for search/link
   sector: z.string().trim().max(80).optional(), // required for new_company
   slug: z
     .string()
