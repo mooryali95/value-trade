@@ -271,7 +271,7 @@ function MarketPage() {
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="truncate font-semibold text-ink">{instrumentName(b, lang)}</span>
-                        <ShariahPill status={b.shariahStatus} compact />
+                        <ShariahPill status={b.shariahStatus} symbol={b.symbol} compact />
                       </div>
                       <div className="flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground">
                         <AssetClassBadge assetClass={b.assetClass} />
@@ -303,7 +303,7 @@ function MarketPage() {
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <span className="truncate text-sm font-semibold text-ink">{instrumentName(b, lang)}</span>
-                      <ShariahPill status={b.shariahStatus} compact />
+                      <ShariahPill status={b.shariahStatus} symbol={b.symbol} compact />
                     </div>
                     <div className="flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground">
                       <AssetClassBadge assetClass={b.assetClass} />

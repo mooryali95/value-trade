@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/page-header";
 import { ErrorState } from "@/components/error-state";
 import { LuxurySkeleton } from "@/components/luxury-skeleton";
 import { AccessDenied } from "@/components/access-denied";
+import { InstitutionPanel } from "@/components/admin/institution-panel";
 import { useI18n } from "@/lib/i18n";
 import { useErrorMessage } from "@/hooks/use-error-message";
 import { formatDateTime } from "@/components/market-data";
@@ -34,6 +35,9 @@ export const Route = createFileRoute("/_authenticated/admin/ops")({
       { name: "robots", content: "noindex" },
     ],
   }),
+  // ?tab=institution shows the institution settings panel (no new route file).
+  validateSearch: (s: Record<string, unknown>): { tab?: OpsTab } =>
+    s.tab === "institution" ? { tab: "institution" } : {},
   errorComponent: ({ reset }) => (
     <AppShell>
       <div className="py-16">
@@ -43,6 +47,31 @@ export const Route = createFileRoute("/_authenticated/admin/ops")({
   ),
   component: OpsPage,
 });
+
+type OpsTab = "checks" | "institution";
+
+function OpsTabs({ active }: { active: OpsTab }) {
+  const { t } = useI18n();
+  const cls = (on: boolean) =>
+    `inline-flex min-h-11 items-center rounded-md border px-4 text-sm font-semibold ${
+      on ? "border-[var(--gold-deep)] bg-[var(--gold-soft)] text-[var(--gold-ink)]" : "border-border bg-card text-ink-soft hover:text-ink"
+    }`;
+  return (
+    <nav aria-label={t("ops_tabsLabel")} className="mb-6 flex flex-wrap gap-2">
+      <Link to="/admin/ops" search={{}} aria-current={active === "checks" ? "page" : undefined} className={cls(active === "checks")}>
+        {t("ops_tabChecks")}
+      </Link>
+      <Link
+        to="/admin/ops"
+        search={{ tab: "institution" }}
+        aria-current={active === "institution" ? "page" : undefined}
+        className={cls(active === "institution")}
+      >
+        {t("nav_institution")}
+      </Link>
+    </nav>
+  );
+}
 
 const tone = (status: string) =>
   status === "ok"
@@ -54,6 +83,7 @@ const tone = (status: string) =>
 function OpsPage() {
   const { t, lang } = useI18n();
   const { isAdmin, isLoading: rolesLoading } = useMyRoles();
+  const { tab } = Route.useSearch();
   const [sendEmail, setSendEmail] = useState(true);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -159,6 +189,23 @@ function OpsPage() {
     s === "ok" ? t("healthOk") : s === "warn" ? t("healthWarn") : s === "fail" ? t("healthFail") : (s ?? "");
   const ms = (n: number) => `${new Intl.NumberFormat("en-US").format(n)} ${t("u_ms")}`;
 
+  if (tab === "institution") {
+    // Institution admins who are not platform admins may use this tab; the
+    // panel and its server functions enforce access themselves.
+    return (
+      <AppShell>
+        <PageHeader
+          eyebrow={t("modePlatform")}
+          title={t("inst_title")}
+          description={t("inst_intro")}
+          crumbs={[{ label: t("modePlatform"), to: "/" }, { label: t("inst_title") }]}
+        />
+        {isAdmin && <OpsTabs active="institution" />}
+        <InstitutionPanel />
+      </AppShell>
+    );
+  }
+
   if (!rolesLoading && !isAdmin) {
     return (
       <AppShell>
@@ -199,6 +246,8 @@ function OpsPage() {
           </div>
         }
       />
+
+      <OpsTabs active="checks" />
 
       <label className="mb-4 flex min-h-11 items-center gap-2 text-sm text-ink-soft">
         <input

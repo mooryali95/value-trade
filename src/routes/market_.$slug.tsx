@@ -19,6 +19,8 @@ import {
   markOf,
   sectorLabel,
 } from "@/components/market-data";
+import { useShariahGates } from "@/hooks/use-shariah-gates";
+import { shariahDisplayStatus } from "@/lib/shariah/settings";
 import { InstrumentAssistant } from "@/components/instrument-assistant";
 import { useServerFn } from "@tanstack/react-start";
 import type { PublicInstrumentDetail } from "@/lib/market/public-market.functions";
@@ -84,14 +86,18 @@ function BrandDetailView({ initial }: { initial: PublicInstrumentDetail }) {
   const mark = markOf(brand);
   const companyName = lang === "ar" ? brand.companyNameAr || brand.companyNameEn : brand.companyNameEn || brand.companyNameAr;
   const Arrow = dir === "rtl" ? ArrowLeft : ArrowRight;
+  const gates = useShariahGates();
+  const shDisplay = shariahDisplayStatus(gates.bySymbol.get(brand.symbol.toUpperCase()), brand.shariahStatus);
   const meaning: Key =
-    brand.shariahStatus === "halal"
+    shDisplay === "halal"
       ? "u_shHalalD"
-      : brand.shariahStatus === "non_halal"
+      : shDisplay === "non_halal"
         ? "u_shNonHalalD"
-        : brand.shariahStatus === "reviewing"
+        : shDisplay === "reviewing"
           ? "u_shReviewingD"
-          : "e2_shariahNoneNote";
+          : shDisplay === "not_screened"
+            ? "sh_notScreenedNote"
+            : "e2_shariahNoneNote";
 
   return (
     <AppShell>
@@ -135,14 +141,14 @@ function BrandDetailView({ initial }: { initial: PublicInstrumentDetail }) {
       {/* Ruling in force, next to the price: what it means for trading. */}
       <div
         className={`mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-4 py-3 ${
-          brand.shariahStatus === "non_halal"
+          shDisplay === "non_halal"
             ? "border-[var(--bear)]/30 bg-[var(--bear)]/5"
-            : brand.shariahStatus === "halal"
+            : shDisplay === "halal"
               ? "border-[var(--bull)]/25 bg-[var(--bull)]/5"
               : "border-border/70 bg-card"
         }`}
       >
-        <ShariahPill status={brand.shariahStatus} />
+        <ShariahPill status={brand.shariahStatus} symbol={brand.symbol} />
         <p className="min-w-0 flex-1 text-[13px] leading-relaxed text-ink-soft">{t(meaning)}</p>
         <Link to="/shariah" className="inline-flex min-h-9 items-center text-xs font-semibold text-[var(--gold-ink)] underline-offset-4 hover:underline">
           {t("e2_seeRulings")}

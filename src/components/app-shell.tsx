@@ -19,6 +19,7 @@ import {
   Scales,
   Pulse,
   Gear,
+  Bank,
   DotsThreeCircle,
 } from "@phosphor-icons/react";
 import { useI18n } from "@/lib/i18n";
@@ -41,7 +42,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 type IconType = React.ComponentType<{ size?: number; weight?: "regular" | "duotone" | "bold" }>;
-type NavItem = { to: string; label: string; icon: IconType };
+/** `search.tab` selects a tab of the target page (e.g. /admin/ops?tab=institution). */
+type NavItem = { to: string; label: string; icon: IconType; search?: { tab: string } };
+const navKey = (n: NavItem) => (n.search ? `${n.to}?tab=${n.search.tab}` : n.to);
 
 /**
  * The signed-in user's id: undefined while unknown (server render, first
@@ -122,6 +125,7 @@ function NavLinkItem({ item, active }: { item: NavItem; active: boolean }) {
   return (
     <Link
       to={item.to}
+      search={item.search as never}
       aria-current={active ? "page" : undefined}
       className={`inline-flex min-h-9 items-center gap-2 whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition ${
         active
@@ -135,10 +139,10 @@ function NavLinkItem({ item, active }: { item: NavItem; active: boolean }) {
   );
 }
 
-function MoreMenu({ items, isActive }: { items: NavItem[]; isActive: (p: string) => boolean }) {
+function MoreMenu({ items, isActive }: { items: NavItem[]; isActive: (n: NavItem) => boolean }) {
   const { t } = useI18n();
   if (items.length === 0) return null;
-  const active = items.some((i) => isActive(i.to));
+  const active = items.some((i) => isActive(i));
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -154,12 +158,13 @@ function MoreMenu({ items, isActive }: { items: NavItem[]; isActive: (p: string)
       </DropdownMenuTrigger>
       <DropdownMenuContent align="center" className="min-w-[220px]">
         {items.map((it) => (
-          <DropdownMenuItem key={it.to} asChild>
+          <DropdownMenuItem key={navKey(it)} asChild>
             <Link
               to={it.to}
-              className={`flex min-h-9 items-center gap-2 ${isActive(it.to) ? "text-[var(--gold-deep)]" : "text-ink"}`}
+              search={it.search as never}
+              className={`flex min-h-9 items-center gap-2 ${isActive(it) ? "text-[var(--gold-deep)]" : "text-ink"}`}
             >
-              <it.icon size={15} weight={isActive(it.to) ? "duotone" : "regular"} />
+              <it.icon size={15} weight={isActive(it) ? "duotone" : "regular"} />
               {it.label}
             </Link>
           </DropdownMenuItem>
@@ -184,6 +189,12 @@ export function AppShell({
   const { t, dir } = useI18n();
   const [open, setOpen] = useState(false);
   const pathname = useRouterState({ select: (r) => r.location.pathname });
+  const currentTab = useRouterState({
+    select: (r) => {
+      const tab = (r.location.search as Record<string, unknown> | undefined)?.tab;
+      return typeof tab === "string" ? tab : null;
+    },
+  });
   const signedIn = useSignedIn();
 
   const { isAdmin, isReviewer } = useMyRoles();
@@ -218,6 +229,7 @@ export function AppShell({
           { to: "/admin/email-log", label: t("nav_emailLog"), icon: EnvelopeSimple },
           { to: "/admin/health", label: t("nav_health"), icon: Pulse },
           { to: "/admin/ops", label: t("nav_ops"), icon: Gear },
+          { to: "/admin/ops", search: { tab: "institution" }, label: t("nav_institution"), icon: Bank },
         ]
       : []),
   ];
@@ -257,8 +269,16 @@ export function AppShell({
   // The most specific item wins: on /shariah/review only "Shariah review" is
   // active, not "Shariah governance" (/shariah) as well.
   const navPaths = [...primary, ...accountGroup].map((n) => n.to);
-  const isActive = (p: string) =>
+  const pathActive = (p: string) =>
     matches(p) && !navPaths.some((q) => q !== p && q.startsWith(`${p}/`) && matches(q));
+  // Items sharing a path (e.g. /admin/ops and /admin/ops?tab=institution) are
+  // told apart by their tab, so only one is marked as the current page.
+  const allNav = [...primary, ...accountGroup];
+  const isActive = (n: NavItem) =>
+    pathActive(n.to) &&
+    (n.search
+      ? n.search.tab === currentTab
+      : !allNav.some((o) => o.to === n.to && o.search && o.search.tab === currentTab));
 
   return (
     <div dir={dir} className="flex min-h-dvh flex-col bg-background text-foreground">
@@ -302,13 +322,13 @@ export function AppShell({
 
           <nav aria-label={t("nav_primary")} className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 lg:flex xl:hidden">
             {inlineLg.map((n) => (
-              <NavLinkItem key={n.to} item={n} active={isActive(n.to)} />
+              <NavLinkItem key={navKey(n)} item={n} active={isActive(n)} />
             ))}
             <MoreMenu items={overflowLg} isActive={isActive} />
           </nav>
           <nav aria-label={t("nav_primary")} className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 xl:flex">
             {inline.map((n) => (
-              <NavLinkItem key={n.to} item={n} active={isActive(n.to)} />
+              <NavLinkItem key={navKey(n)} item={n} active={isActive(n)} />
             ))}
             <MoreMenu items={overflow} isActive={isActive} />
           </nav>
@@ -348,14 +368,15 @@ export function AppShell({
                   <div className="px-3 pb-1 pt-2 text-label text-ink-soft/70">{section.heading}</div>
                   {section.items.map((n) => (
                     <Link
-                      key={n.to}
+                      key={navKey(n)}
                       to={n.to}
+                      search={n.search as never}
                       onClick={() => setOpen(false)}
                       className={`flex min-h-11 items-center gap-3 rounded-md px-3 text-body ${
-                        isActive(n.to) ? "bg-[var(--gold-soft)] text-[var(--gold-ink)]" : "text-ink-soft"
+                        isActive(n) ? "bg-[var(--gold-soft)] text-[var(--gold-ink)]" : "text-ink-soft"
                       }`}
                     >
-                      <n.icon size={18} weight={isActive(n.to) ? "duotone" : "regular"} />
+                      <n.icon size={18} weight={isActive(n) ? "duotone" : "regular"} />
                       {n.label}
                     </Link>
                   ))}

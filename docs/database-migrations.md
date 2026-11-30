@@ -75,3 +75,18 @@ Apply byte-for-byte in Lovable, in this order:
 - Each file ends with a self-check (anon has nothing; authenticated has no
   EXECUTE on trigger/gate functions). Covered in CI by
   `supabase/tests/extra/q_institution_shariah_gate.sh`.
+
+## Phase 2 slice 2 (`20261101090000`–`20261101090200`)
+
+Apply **after** `20261020090300`, byte-for-byte, in this exact filename order:
+
+1. `20261101090000_shariah_gate_readers.sql` — integrity_report / review_submission read the Shariah gate; new `public_shariah_gates()` (authenticated only).
+2. `20261101090050_shariah_required_write_path.sql` — issuer `shariah_required` derived from the institution mode; `approve_listing` syncs it to the brand.
+3. `20261101090100_institution_scoped_reads.sql` — brands/companies/orders/trades/positions RLS and the `public_*` market RPCs scoped to the caller's institution(s); platform_admin stays global.
+4. `20261101090200_institution_admin_rpcs.sql` — audited institution admin RPCs (`admin_update_institution`, `admin_update_institution_shariah_settings`, `admin_update_institution_settings`, `get_my_institution_shariah_policy`; service_role only, `audit_log` row in the same transaction).
+
+**Never re-run `20261020090100`** once any `product_submissions` or `brands` row has `shariah_required = false` (any optional-mode use): its self-check aborts. Roll forward only, with a new later-dated migration. A listed optional(false) submission sets `brands.shariah_required = false` via `approve_listing`, the gate returns `not_applicable`, and the UI shows "Not Shariah-screened" (never "non-compliant").
+
+**Owner sign-off required before step 3.** `20261101090100` is a behaviour change: it backfills **every existing auth user** into the default institution (`00000000-0000-0000-0000-000000000001`) as `member`, and adds the signup trigger `trg_auth_user_default_institution` so every new user joins it. With the single default institution, reads are identical to today; once a second institution exists, its data is invisible to default-institution members. Do not apply it without that sign-off.
+
+Live safety: the app works before these are applied. the institution panel (`/admin/ops?tab=institution`, and the settings section on `/workspace`) shows "Pending database update" (read-only) once a save hits the missing RPC, the submit wizard behaves as mandatory, Shariah pills fall back to the ruling in force (missing function `PGRST202` / column `PGRST204` are detected by `src/lib/db/missing-object.ts` and `src/lib/supabase/missing-rpc.ts`). Full owner steps and verification SQL: `docs/internal-ipo/phase-2-slice-2-owner-steps.md`.

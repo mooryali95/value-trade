@@ -9,6 +9,7 @@ import { toStableError } from "@/lib/ops/errors.server";
 import { isValidOrderQty, isValidReferencePrice } from "@/lib/trading/calc";
 import { ENFORCE_REVIEW_FOUR_EYES } from "@/lib/config/feature-flags";
 import { assertFourEyes } from "./four-eyes";
+import { isMissingDbObject } from "@/lib/db/missing-object";
 
 /**
  * Submission to listing lifecycle (enforced in SQL, see
@@ -67,6 +68,8 @@ const SubmitInput = z.object({
   sector: z.string().max(80).optional(),
   prospectus_url: z.string().url().max(500).optional(),
   offering_details: z.record(z.string(), z.string().max(2000)).optional(),
+  /** Issuer's "Request Shariah review" (sent only in optional mode; the DB guard is authoritative). */
+  shariahReviewRequested: z.boolean().optional(),
 });
 
 /** Stable codes instead of a raw validation dump. */
@@ -84,22 +87,41 @@ export const submitProduct = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => parseSubmitInput(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const { data: row, error } = await supabase
-      .from("product_submissions")
-      .insert({
-        company_id: data.companyId,
-        submitted_by: userId,
-        asset_class: data.asset_class,
-        symbol: data.symbol.toUpperCase(),
-        name_ar: data.name_ar,
-        name_en: data.name_en,
-        sector: data.sector ?? null,
-        prospectus_url: data.prospectus_url ?? null,
-        offering_details: data.offering_details ?? {},
-      })
-      .select("id, status, symbol")
-      .single();
-    if (error) throw toStableError("submissions.submit", error, "FORBIDDEN");
+    const base = {
+      company_id: data.companyId,
+      submitted_by: userId,
+      asset_class: data.asset_class,
+      symbol: data.symbol.toUpperCase(),
+      name_ar: data.name_ar,
+      name_en: data.name_en,
+      sector: data.sector ?? null,
+      prospectus_url: data.prospectus_url ?? null,
+      offering_details: data.offering_details ?? {},
+    };
+    const insert = (values: typeof base) =>
+      supabase.from("product_submissions").insert(values).select("id, status, symbol").single();
+    // The issuer's choice is sent only when the company's institution policy
+    // is readable and in optional mode; otherwise the payload is exactly as
+    // before (the DB guard forces/validates shariah_required by mode).
+    let requested: boolean | undefined;
+    if (data.shariahReviewRequested !== undefined) {
+      try {
+        const { loadCompanyShariahSettings } = await import("@/lib/shariah/settings.server");
+        const policy = await loadCompanyShariahSettings(data.companyId);
+        if (!policy.pendingDbUpdate && policy.mode === "optional") requested = data.shariahReviewRequested;
+      } catch {
+        requested = undefined;
+      }
+    }
+    let { data: row, error } =
+      requested === undefined
+        ? await insert(base)
+        : await insert({ ...base, shariah_required: requested } as typeof base);
+    // Live safety: product_submissions.shariah_required not applied yet -> old behavior.
+    if (error && requested !== undefined && isMissingDbObject(error)) {
+      ({ data: row, error } = await insert(base));
+    }
+    if (error || !row) throw toStableError("submissions.submit", error, "FORBIDDEN");
     return row;
   });
 

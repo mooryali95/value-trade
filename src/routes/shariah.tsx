@@ -139,6 +139,11 @@ function ShariahPage() {
             </div>
           ))}
         </dl>
+        <p className="mt-3 rounded-xl border border-dashed border-border bg-card/40 p-4 text-sm leading-relaxed text-muted-foreground">
+          <span className="font-semibold text-ink">{t("sh_notScreened")}</span>
+          {" — "}
+          {t("sh_notScreenedNote")}
+        </p>
       </section>
 
       <RulingsSection />

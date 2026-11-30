@@ -1,7 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ShieldCheck, ShieldWarning, Hourglass, Storefront, CloudSlash, ArrowClockwise, LockKey } from "@phosphor-icons/react";
+import { ShieldCheck, ShieldWarning, Hourglass, Storefront, CloudSlash, ArrowClockwise, LockKey, ShieldSlash } from "@phosphor-icons/react";
 import { useI18n, type Key, type Lang } from "@/lib/i18n";
 import { errorCode, useErrorMessage } from "@/hooks/use-error-message";
 import { Num } from "@/components/num";
@@ -16,6 +16,8 @@ import {
 import { ASSET_CLASS_LABEL, isAssetClass } from "@/lib/market/asset-classes";
 import { useSignedIn } from "@/hooks/use-signed-in";
 import { supabase } from "@/integrations/supabase/client";
+import { useShariahGates } from "@/hooks/use-shariah-gates";
+import { shariahDisplayStatus } from "@/lib/shariah/settings";
 
 /**
  * Client helpers for the public market data (src/lib/market). Every number
@@ -317,8 +319,36 @@ export function ChangeText({ pct, className }: { pct: number | null; className?:
 }
 
 /** The Shariah ruling in force, or "no ruling yet". */
-export function ShariahPill({ status, compact }: { status: ShariahStatus | null; compact?: boolean }) {
+export function ShariahPill({
+  status: legacyStatus,
+  symbol,
+  compact,
+}: {
+  status: ShariahStatus | null;
+  /** When given, the Shariah gate decides the label ("Not Shariah-screened" is its own state). */
+  symbol?: string;
+  compact?: boolean;
+}) {
   const { t } = useI18n();
+  const gates = useShariahGates();
+  const display = shariahDisplayStatus(symbol ? gates.bySymbol.get(symbol.toUpperCase()) : undefined, legacyStatus);
+  if (display === "not_screened") {
+    const label = t("sh_notScreened");
+    if (compact) {
+      return (
+        <span title={label} aria-label={label} className="text-muted-foreground">
+          <ShieldSlash size={14} weight="duotone" />
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-dashed border-border bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+        <ShieldSlash size={12} weight="duotone" />
+        {label}
+      </span>
+    );
+  }
+  const status = display === "none" ? null : display;
   const cfg =
     status === "halal"
       ? { cls: "border-[var(--bull)]/30 bg-[var(--bull)]/10 text-[var(--bull)]", label: t("e2_shariahHalal"), Icon: ShieldCheck }
