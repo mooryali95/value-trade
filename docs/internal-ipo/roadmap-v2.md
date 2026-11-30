@@ -168,6 +168,14 @@ erDiagram
 - `review_submission` is defined in `20260926101000_submission_lifecycle.sql` and later.
 - The Phase 2 `shariah_gate` rewrite and the Phase 5 ledger wrapper must `CREATE OR REPLACE` from those latest bodies, not from earlier ones.
 
+**Phase 2 slice as implemented (migrations `20261020090000`–`20261020090300`).**
+- Signature departure: `is_institution_member(_institution_id uuid)` and `is_institution_admin(_institution_id uuid)` take only the institution and use `auth.uid()` internally, instead of the spec's `(uid, inst)`. This avoids a cross-tenant membership oracle (any caller could otherwise probe other users' memberships).
+- `match_order` is the only order-placement buy-block: the repo has no separate `place_order` Shariah check, so no fifth function was rewired. Its `SHARIAH_BLOCKED` raise and defensive cancel now call `shariah_buy_blocked(brand_id)`.
+- Rewired couplings (latest bodies copied verbatim, only the Shariah predicate changed): `set_instrument_published` (from `20261008030000`), `approve_listing` (from `20260926101000`), `match_order` (from `20260926101600`), `shariah_decisions_enforce` (from `20260924100200`).
+- Intentionally unchanged: `current_shariah_status` (the gate calls it), `review_submission`, `integrity_report`, `public_market_data`; they still read `current_shariah_status` directly.
+- `supabase/tests/security.sh:227` (authenticated SECURITY DEFINER allowlist, "RLS helpers + market data") now also lists `is_institution_admin` and `is_institution_member`; the anon list at :226 stays empty. Trigger and gate functions are kept off both lists by explicit REVOKE.
+- The harness re-apply loops in `security.sh` (around lines 151 and 975) append the four new files so their idempotency and the Phase 1 lockdown self-check are exercised on re-run.
+
 ### Phase 0: Foundations & hygiene (S–M, 2–3 wks, no dependencies)
 - **Goal:** a safe pipeline for everything that follows.
 - **Scope:**

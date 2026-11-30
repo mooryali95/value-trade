@@ -49,3 +49,29 @@ transaction), then the page was re-checked.
 - The migration ends with a self-check that raises `PRIVATE_LOCKDOWN_FAILED`
   if anon keeps any table, column, sequence, function (`prokind` f/p) or
   policy path in `public`. Covered in CI by `supabase/tests/extra/p_private_lockdown.sh`.
+
+## Phase 2 institution tenancy and Shariah gate (`20261020090000`–`20261020090300`)
+
+Apply byte-for-byte in Lovable, in this order:
+
+1. `20261020090000_institutions_tenancy.sql`: `institutions` (default row
+   `00000000-0000-0000-0000-000000000001`), `companies.institution_id`
+   (NOT NULL, literal default, FK), `institution_members` (backfilled:
+   platform_admin -> admin, company members -> member, kept in sync by
+   triggers), helpers `is_institution_member(uuid)` / `is_institution_admin(uuid)`.
+2. `20261020090100_institution_shariah_settings.sql`: `institution_shariah_settings`
+   (default institution = `mandatory`), `brands.shariah_required` and
+   `product_submissions.shariah_required` (NOT NULL DEFAULT true; client
+   inserts are forced to true).
+3. `20261020090200_shariah_gate.sql`: `shariah_gate`, `shariah_gate_symbol`,
+   `shariah_buy_blocked`, `shariah_buy_blocked_symbol` (service_role only).
+4. `20261020090300_shariah_gate_couplings.sql`: `set_instrument_published`,
+   `approve_listing`, `match_order`, `shariah_decisions_enforce` re-created
+   from their latest bodies with only the Shariah check routed through the gate.
+
+- Behavior is identical while the default institution stays `mandatory` and
+  `shariah_required = true`. The app calls no new RPC, so code merged before
+  these are applied keeps working.
+- Each file ends with a self-check (anon has nothing; authenticated has no
+  EXECUTE on trigger/gate functions). Covered in CI by
+  `supabase/tests/extra/q_institution_shariah_gate.sh`.
