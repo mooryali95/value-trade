@@ -34,3 +34,18 @@ transaction), then the page was re-checked.
 6. A `PGRST202` / "function not found" or "relation does not exist" error in
    the server log almost always means an unapplied migration — check rule 4
    first.
+
+## Phase 1 private lockdown (`20261015090000_private_lockdown_anon.sql`)
+
+- Order: the app code that reads market data as the signed-in user
+  (`src/lib/market/market-client.server.ts`, used by
+  `public-market.server.ts` and `getBook`) merges first; the owner then
+  applies the migration byte-for-byte in Lovable. The code works in both
+  states because `authenticated` holds EXECUTE on every market function
+  before and after the migration; anonymous visitors get `AUTH_REQUIRED`
+  (a sign-in prompt) in both states.
+- After applying, verify: `SELECT has_function_privilege('anon','public.public_instrument(text)','EXECUTE');`
+  returns `false`, and a signed-in member still sees `/market`.
+- The migration ends with a self-check that raises `PRIVATE_LOCKDOWN_FAILED`
+  if anon keeps any table, column, sequence, function (`prokind` f/p) or
+  policy path in `public`. Covered in CI by `supabase/tests/extra/p_private_lockdown.sh`.

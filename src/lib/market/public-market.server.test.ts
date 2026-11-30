@@ -1,22 +1,35 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// The public market API reads through the publishable-key client only
-// (never the service role), calls the capped public_* database functions and
-// maps failures to a stable code.
+// The market API reads as the signed-in caller only (getMarketClient: the
+// user's own token, role authenticated; never anon, never the service role),
+// calls the capped public_* database functions and maps failures to a stable
+// code. Without a session it throws AUTH_REQUIRED (private lockdown).
 
 type Rpc = { data: unknown; error: { code?: string; message?: string } | null };
 const calls: { name: string; args: unknown }[] = [];
 const responses: Record<string, Rpc> = {};
+let signedIn = true;
 
+vi.mock("@/lib/market/market-client.server", () => ({
+  AUTH_REQUIRED: "AUTH_REQUIRED",
+  isPermissionDenied: (e: { code?: string } | null | undefined) => e?.code === "42501",
+  getMarketClient: async () => {
+    if (!signedIn) throw new Error("AUTH_REQUIRED");
+    return {
+      rpc: async (name: string, args?: unknown) => {
+        calls.push({ name, args });
+        return responses[name] ?? { data: [], error: null };
+      },
+    };
+  },
+}));
 vi.mock("@/lib/trading/book.server", () => ({
-  getPublicClient: () => ({
-    rpc: async (name: string, args?: unknown) => {
-      calls.push({ name, args });
-      return responses[name] ?? { data: [], error: null };
-    },
-  }),
+  getPublicClient: () => {
+    throw new Error("market data must not be read with the anon key");
+  },
 }));
 vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth: { _middleware: true } }));
+vi.mock("@/lib/market/market-auth.middleware", () => ({ requireMarketAuth: { _middleware: true } }));
 vi.mock("@/integrations/supabase/client.server", () => ({
   get supabaseAdmin() {
     throw new Error("public market data must not use the service role");
@@ -33,10 +46,13 @@ vi.mock("@tanstack/react-start", () => ({
         api._validator = v;
         return api;
       },
-      handler(h: (ctx: { data: unknown }) => unknown) {
+      handler(h: (ctx: { data: unknown; context: { supabase: unknown } }) => unknown) {
         return async (input?: { data?: unknown }) => {
           const validator = api._validator as ((i: unknown) => unknown) | undefined;
-          return h({ data: validator ? validator(input?.data) : input?.data });
+          const data = validator ? validator(input?.data) : input?.data;
+          // Mirrors requireMarketAuth: the caller's client, or AUTH_REQUIRED.
+          const { getMarketClient } = await import("@/lib/market/market-client.server");
+          return h({ data, context: { supabase: await getMarketClient() } });
         };
       },
     };
@@ -78,6 +94,7 @@ const ROW = {
 };
 
 beforeEach(() => {
+  signedIn = true;
   calls.length = 0;
   for (const k of Object.keys(responses)) delete responses[k];
 });
@@ -103,7 +120,7 @@ describe("public market server functions", () => {
   });
 
   it("database failures surface as MARKET_DATA_UNAVAILABLE", async () => {
-    responses.public_market_overview = { data: null, error: { code: "42501", message: "permission denied" } };
+    responses.public_market_overview = { data: null, error: { code: "XX000", message: "boom" } };
     await expect(call(getMarketOverview)).rejects.toThrow(/^MARKET_DATA_UNAVAILABLE$/);
     responses.public_candles = { data: null, error: { code: "57014" } };
     await expect(call(getCandles, { symbol: "ACME", interval: "1d" })).rejects.toThrow(/^MARKET_DATA_UNAVAILABLE$/);
@@ -195,5 +212,26 @@ describe("public market server functions", () => {
     calls.length = 0;
     await expect(call(getBook, { symbol: "a b" })).resolves.toEqual({ bids: [], asks: [], lastPrice: null, lastTradedAt: null });
     expect(calls).toHaveLength(0);
+  });
+
+  it("private lockdown: no session -> AUTH_REQUIRED, before any database call", async () => {
+    signedIn = false;
+    calls.length = 0;
+    await expect(call(getMarketOverview)).rejects.toThrow(/^AUTH_REQUIRED$/);
+    await expect(call(getPublicInstrument, { slug: "acme" })).rejects.toThrow(/^AUTH_REQUIRED$/);
+    await expect(call(getBook, { symbol: "ACME" })).rejects.toThrow(/^AUTH_REQUIRED$/);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("loaders refuse to run without an injected client", async () => {
+    const { loadMarketOverview } = await import("./public-market.server");
+    await expect(loadMarketOverview(undefined as never)).rejects.toThrow(/^AUTH_REQUIRED$/);
+  });
+
+  it("private lockdown: a permission-denied read is AUTH_REQUIRED, not a data error", async () => {
+    responses["public_instrument"] = { data: null, error: { code: "42501", message: "permission denied" } };
+    await expect(call(getPublicInstrument, { slug: "acme" })).rejects.toThrow(/^AUTH_REQUIRED$/);
+    responses["get_order_book"] = { data: null, error: { code: "42501" } };
+    await expect(call(getBook, { symbol: "ACME" })).rejects.toThrow(/^AUTH_REQUIRED$/);
   });
 });

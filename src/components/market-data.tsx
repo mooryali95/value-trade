@@ -1,9 +1,9 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ShieldCheck, ShieldWarning, Hourglass, Storefront, CloudSlash, ArrowClockwise } from "@phosphor-icons/react";
+import { ShieldCheck, ShieldWarning, Hourglass, Storefront, CloudSlash, ArrowClockwise, LockKey } from "@phosphor-icons/react";
 import { useI18n, type Key, type Lang } from "@/lib/i18n";
-import { useErrorMessage } from "@/hooks/use-error-message";
+import { errorCode, useErrorMessage } from "@/hooks/use-error-message";
 import { Num } from "@/components/num";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
@@ -14,6 +14,8 @@ import {
   type ShariahStatus,
 } from "@/lib/market/public-market.functions";
 import { ASSET_CLASS_LABEL, isAssetClass } from "@/lib/market/asset-classes";
+import { useSignedIn } from "@/hooks/use-signed-in";
+import { supabase } from "@/integrations/supabase/client";
 
 /**
  * Client helpers for the public market data (src/lib/market). Every number
@@ -27,37 +29,79 @@ export const MARKET_OVERVIEW_KEY = ["market-overview"] as const;
 /** The public board. `initialData` is the route loader's result, when it has one. */
 export function useMarketOverview(initialData?: MarketOverview | null, opts?: { enabled?: boolean }) {
   const fn = useServerFn(getMarketOverview);
+  // Market reads run as the signed-in user: never fire before a session exists.
+  const signedIn = useSignedIn();
   return useQuery({
     queryKey: MARKET_OVERVIEW_KEY,
     queryFn: () => fn(),
     initialData: initialData ?? undefined,
     staleTime: 30_000,
-    refetchInterval: 60_000,
-    retry: 1,
-    enabled: opts?.enabled ?? true,
+    refetchInterval: (q) => (isAuthRequired(q.state.error) ? false : 60_000),
+    retry: (count, e) => !isAuthRequired(e) && count < 1,
+    enabled: (opts?.enabled ?? true) && signedIn === true,
   });
 }
 
 /** How long a route loader waits for the overview before rendering without it. */
 export const OVERVIEW_LOADER_TIMEOUT_MS = 5_000;
 
-/**
- * Loader helper: the overview, or null when the database cannot be read or is
- * slower than OVERVIEW_LOADER_TIMEOUT_MS. A slow database must not hold the
- * whole page: with null the page renders at once and useMarketOverview fetches
- * the board in the browser (showing its loading, then data or error state).
- */
-export async function loadOverviewOrNull(timeoutMs = OVERVIEW_LOADER_TIMEOUT_MS): Promise<MarketOverview | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), timeoutMs);
-  });
+/** Whether this browser holds a Supabase session; always false on the server. */
+export async function browserHasSession(): Promise<boolean> {
+  if (typeof window === "undefined") return false;
   try {
+    const { data } = await supabase.auth.getSession();
+    return !!data.session;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Loader helper: the overview, or null. Null on the server render (the
+ * session lives in the browser), when there is no session, when the read is
+ * refused (AUTH_REQUIRED) or fails, or when it is slower than
+ * OVERVIEW_LOADER_TIMEOUT_MS. With null the page renders at once and
+ * useMarketOverview fetches the board in the browser once signed in.
+ */
+export async function loadOverviewOrNull(
+  timeoutMs = OVERVIEW_LOADER_TIMEOUT_MS,
+  hasSession: () => Promise<boolean> = browserHasSession,
+): Promise<MarketOverview | null> {
+  if (typeof window === "undefined") return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    if (!(await hasSession())) return null;
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), timeoutMs);
+    });
     return await Promise.race([getMarketOverview(), timeout]);
   } catch {
+    // AUTH_REQUIRED and every other failure: render without the board.
     return null;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * Route-loader helper for detail pages read as the signed-in user. On the
+ * server render, without a browser session, or when the read is refused
+ * (AUTH_REQUIRED) it returns `{ data: null, pending: true }` so the page
+ * renders a neutral skeleton and fetches in the browser; it never decides
+ * "not found" in those cases. A signed-in empty read is `{ data: null,
+ * pending: false }` (the caller throws notFound). Other errors propagate.
+ */
+export async function loadSignedInOrPending<T>(
+  read: () => Promise<T | null>,
+  hasSession: () => Promise<boolean> = browserHasSession,
+): Promise<{ data: T | null; pending: boolean }> {
+  if (typeof window === "undefined") return { data: null, pending: true };
+  if (!(await hasSession())) return { data: null, pending: true };
+  try {
+    return { data: await read(), pending: false };
+  } catch (e) {
+    if (isAuthRequired(e)) return { data: null, pending: true };
+    throw e;
   }
 }
 
@@ -319,8 +363,49 @@ export function NoListingsState({ compact }: { compact?: boolean }) {
   );
 }
 
+/** True when a market read was refused because nobody is signed in (private lockdown). */
+export function isAuthRequired(error: unknown): boolean {
+  return errorCode(error) === "AUTH_REQUIRED";
+}
+
+/**
+ * Sign-in prompt shown instead of market data to anonymous visitors: the
+ * platform is internal-only (roadmap-v2 Phase 1). Returns to this page
+ * after signing in.
+ */
+export function SignInRequired() {
+  const { t } = useI18n();
+  const pathname = useRouterState({ select: (r) => r.location.pathname });
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      className="flex flex-col items-center gap-2 rounded-xl border border-[var(--gold)]/30 bg-[var(--gold-soft)]/40 px-4 py-6 text-center"
+    >
+      <span className="grid h-10 w-10 place-items-center rounded-full border border-[var(--gold)]/30 bg-card text-[var(--gold-ink)]">
+        <LockKey size={20} weight="duotone" aria-hidden />
+      </span>
+      <p className="text-sm font-semibold text-ink">{t("p1_signInRequiredTitle")}</p>
+      <p className="max-w-sm text-xs leading-relaxed text-ink-soft">{t("p1_signInRequired")}</p>
+      <Link
+        to="/auth"
+        search={{ redirect: pathname }}
+        className="mt-1 inline-flex min-h-10 items-center rounded-md gold-gradient px-4 text-xs font-semibold text-ink"
+      >
+        {t("p1_signInCta")}
+      </Link>
+    </div>
+  );
+}
+
 /** Inline, retryable error for a market data panel. */
 export function MarketDataError({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  if (isAuthRequired(error)) return <SignInRequired />;
+  return <MarketDataErrorInner error={error} onRetry={onRetry} />;
+}
+
+function MarketDataErrorInner({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const { t } = useI18n();
   const errorMessage = useErrorMessage();
   return (
@@ -351,6 +436,11 @@ export function MarketDataError({ error, onRetry }: { error: unknown; onRetry?: 
 
 /** Route-level error for a page whose loader could not read the market data. */
 export function InstrumentLoadError({ error, reset }: { error: unknown; reset: () => void }) {
+  if (isAuthRequired(error)) return <SignInRequired />;
+  return <InstrumentLoadErrorInner error={error} reset={reset} />;
+}
+
+function InstrumentLoadErrorInner({ error, reset }: { error: unknown; reset: () => void }) {
   const errorMessage = useErrorMessage();
   return (
     <ErrorState

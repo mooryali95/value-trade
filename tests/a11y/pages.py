@@ -12,11 +12,6 @@ BASE_URL = "http://localhost:8080"
 # name, path
 PUBLIC_PAGES = [
     ("home", "/"),
-    ("market", "/market"),
-    ("market-empty", "/market?q=zzzzzzzz"),
-    ("market-detail-missing", "/market/a11y-unlisted-instrument"),
-    ("trade-missing", "/trade/A11YNONE"),
-    ("shariah", "/shariah"),
     ("auth", "/auth"),
     ("request-access", "/request-access"),
     ("legal-terms", "/legal/terms"),
@@ -30,7 +25,14 @@ PUBLIC_PAGES = [
     ("not-found", "/this-route-does-not-exist"),
 ]
 
+# Private lockdown (roadmap-v2 Phase 1): the market surface is members-only;
+# anonymous visitors are redirected to /auth, so these are audited signed in.
 AUTHED_PAGES = [
+    ("market", "/market"),
+    ("market-empty", "/market?q=zzzzzzzz"),
+    ("market-detail-missing", "/market/a11y-unlisted-instrument"),
+    ("trade-missing", "/trade/A11YNONE"),
+    ("shariah", "/shariah"),
     ("portfolio", "/portfolio"),
     ("portfolio-empty", "/portfolio?tab=orders&q=zzzzzzzz"),
     ("workspace", "/workspace"),

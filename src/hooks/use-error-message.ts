@@ -7,6 +7,7 @@ import { useI18n, type Key } from "@/lib/i18n";
  * falls back to a generic message so internals never reach the user.
  */
 const CODE_TO_KEY: Record<string, Key> = {
+  AUTH_REQUIRED: "p1_signInRequired",
   INSUFFICIENT_CASH: "insufficientCash",
   INSUFFICIENT_QTY: "insufficientQty",
   SHARIAH_BLOCKED: "shariahBlocked",

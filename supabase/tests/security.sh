@@ -89,7 +89,8 @@ expect_eq "authenticated reads own user_roles" "$ALICE" "trader" "SELECT role FR
 expect_eq "authenticated reads own companies" "$OWNER" "acme" "SELECT slug FROM public.companies;"
 expect_eq "member reads company brand" "$OWNER" "1" "SELECT count(*) FROM public.brands WHERE symbol='TSTC';"
 expect_eq "authenticated cannot see unpublished brands" "$ALICE" "0" "SELECT count(*) FROM public.brands WHERE symbol='TSTU';"
-expect_eq "anon reads published brands" anon "1" "SELECT count(*) FROM public.brands WHERE symbol='TSTA';"
+expect_eq "signed-in user (no role) reads published brands" "$CAROL" "1" "SELECT count(*) FROM public.brands WHERE symbol='TSTA';"
+expect_err "anon cannot read brands (private lockdown)" anon "permission denied" "SELECT count(*) FROM public.brands WHERE symbol='TSTA';"
 expect_ok "authenticated can rpc has_role" "$ALICE" "SELECT public.has_role(auth.uid(), 'trader');"
 expect_err "anon cannot rpc has_role" anon "permission denied" "SELECT public.has_role(gen_random_uuid(), 'trader');"
 expect_err "anon cannot read user_roles" anon "permission denied" "SELECT * FROM public.user_roles;"
@@ -147,7 +148,7 @@ if [ -n "$SLMIG" ] && out=$("${PSQL[@]}" -1 -f "$SLMIG" 2>&1 >/dev/null); then o
 else bad "submission lifecycle migration re-applies after it" "${SLMIG:-*_submission_lifecycle.sql not found} ${out:-}"; fi
 # ... and the phase 3 fixer migrations redefine brands_guard,
 # product_submissions_guard and set_instrument_published after that.
-for mig in fixer_security_hardening fixer_market_rules fixer_access_request_siblings fixer_execute_allowlist final_low_fixes; do
+for mig in fixer_security_hardening fixer_market_rules fixer_access_request_siblings fixer_execute_allowlist final_low_fixes private_lockdown_anon; do
   f=$(ls "$REPO"/supabase/migrations/*_"$mig".sql 2>/dev/null | head -1)
   if [ -n "$f" ] && out=$("${PSQL[@]}" -1 -f "$f" 2>&1 >/dev/null); then ok "$mig migration re-applies after it"
   else bad "$mig migration re-applies after it" "${f:-*_$mig.sql not found} ${out:-}"; fi
@@ -222,7 +223,7 @@ done
 expect_err "anon cannot insert access_requests directly" anon "permission denied" "INSERT INTO public.access_requests (email, full_name, join_method, new_company_name_ar, new_company_name_en) VALUES ('a@b.c','A','new_company','x','y');"
 expect_err "authenticated cannot insert access_requests directly" "$ALICE" "permission denied" "INSERT INTO public.access_requests (email, full_name, join_method, new_company_name_ar, new_company_name_en) VALUES ('a@b.c','A','new_company','x','y');"
 expect_err "anon cannot update access_requests" anon "permission denied" "UPDATE public.access_requests SET status='approved';"
-su_eq "SECURITY DEFINER functions executable by anon = public market data only" "get_order_book,get_symbol_last_trade,public_candles,public_company_profile,public_instrument,public_market_overview,public_market_summary,public_recent_trades,public_shariah_rulings" "SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prosecdef AND has_function_privilege('anon', p.oid, 'EXECUTE');"
+su_eq "SECURITY DEFINER functions executable by anon = none (private lockdown)" "" "SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prosecdef AND has_function_privilege('anon', p.oid, 'EXECUTE');"
 su_eq "SECURITY DEFINER functions executable by authenticated = RLS helpers + market data" "get_order_book,get_symbol_last_trade,has_company_role,has_role,is_company_member,is_company_owner,public_candles,public_company_profile,public_instrument,public_market_overview,public_market_summary,public_recent_trades,public_shariah_rulings,shariah_decision_is_mine" "SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prosecdef AND has_function_privilege('authenticated', p.oid, 'EXECUTE');"
 su_eq "every SECURITY DEFINER function pins search_path" "0" "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prosecdef AND NOT EXISTS (SELECT 1 FROM unnest(coalesce(p.proconfig, '{}')) c WHERE c LIKE 'search_path=%');"
 
@@ -251,7 +252,7 @@ section "(d) matching, settlement, rounding, average price"
 CASH0=$(total_cash)
 S1=$(mo_id "$BOB" TSTA sell limit 100 101)
 S2=$(mo_id "$BOB" TSTA sell limit 100 100.5)
-expect_eq "asks rest on the book" anon "sell|100.5|100
+expect_eq "asks rest on the book" "$CAROL" "sell|100.5|100
 sell|101|100" "SELECT side, trim_scale(price), trim_scale(qty) FROM public.get_order_book('TSTA', 10) ORDER BY price;"
 expect_err "open sells count against holdings" service "INSUFFICIENT_QTY" "SELECT * FROM public.match_order('$BOB','TSTA','brand','sell','limit',801,100);"
 R=$(mo "$ALICE" TSTA buy limit 150 101)
@@ -292,7 +293,7 @@ su_eq "later ask at 100 untouched" "open|0" "SELECT status || '|' || trim_scale(
 R=$(mo "$GUS" TSTP buy limit 30 100)
 check "incoming order partially fills and rests (15 of 30)" "$(cut -d'|' -f2,4 <<<"$R")" "15|partial"
 GBID=$(cut -d'|' -f1 <<<"$R")
-expect_eq "remainder rests on the book as a bid" anon "buy|100|15" "SELECT side, trim_scale(price), trim_scale(qty) FROM public.get_order_book('TSTP', 10) WHERE side='buy';"
+expect_eq "remainder rests on the book as a bid" "$CAROL" "buy|100|15" "SELECT side, trim_scale(price), trim_scale(qty) FROM public.get_order_book('TSTP', 10) WHERE side='buy';"
 su_eq "all TSTP asks consumed in priority order" "filled|filled|filled" "SELECT (SELECT status FROM public.orders WHERE id='$P3') || '|' || (SELECT status FROM public.orders WHERE id='$P1') || '|' || (SELECT status FROM public.orders WHERE id='$P2');"
 R=$(mo "$ERIN" TSTP sell limit 5 100)
 check "resting partial bid fills further" "$(cut -d'|' -f2,4 <<<"$R")" "5|filled"
@@ -339,7 +340,7 @@ expect_err "buy crossing own resting ask refused" service "SELF_TRADE" "SELECT *
 su_eq "own resting ask untouched" "open" "SELECT status FROM public.orders WHERE id='$BASK';"
 su_eq "own resting bid untouched" "open" "SELECT status FROM public.orders WHERE id='$OWNBID';"
 su_eq "no trade has the same buyer and seller" "0" "SELECT count(*) FROM public.trades WHERE buyer_id = seller_id;"
-expect_eq "book is never crossed (best bid < best ask)" anon "t" "SELECT coalesce((SELECT max(price) FROM public.get_order_book('TSTD', 50) WHERE side='buy') < (SELECT min(price) FROM public.get_order_book('TSTD', 50) WHERE side='sell'), true);"
+expect_eq "book is never crossed (best bid < best ask)" "$CAROL" "t" "SELECT coalesce((SELECT max(price) FROM public.get_order_book('TSTD', 50) WHERE side='buy') < (SELECT min(price) FROM public.get_order_book('TSTD', 50) WHERE side='sell'), true);"
 
 section "(d) order lifecycle: cancel / restore / modify (K4)"
 # TSTA band stays [80, 120] all day; Bob's stale ask @130 (above it) is the only ask.
@@ -465,7 +466,7 @@ LAST=$(su "SELECT price FROM public.trades WHERE symbol='TSTA' ORDER BY created_
 expect_err "user cannot print a trade to move the last price" "$ALICE" "permission denied" "INSERT INTO public.trades (symbol, qty, price, buyer_id, seller_id) VALUES ('TSTA',1,99999,auth.uid(),auth.uid());"
 expect_err "user cannot insert a filled order to move stats" "$ALICE" "permission denied" "INSERT INTO public.orders (user_id, symbol, side, type, qty, price, status, filled_qty, filled_price, filled_at) VALUES (auth.uid(),'TSTA','buy','limit',99999,1,'filled',99999,1,now());"
 su "INSERT INTO public.orders (user_id, symbol, side, type, qty, price, status, filled_qty, filled_price, filled_at) VALUES ('$ALICE','TSTA','buy','limit',99999,1,'filled',99999,1,now());" >/dev/null
-expect_eq "last price from trades, not orders (anon)" anon "$LAST" "SELECT last_price FROM public.get_symbol_last_trade('TSTA');"
+expect_eq "last price from trades, not orders (signed-in)" "$CAROL" "$LAST" "SELECT last_price FROM public.get_symbol_last_trade('TSTA');"
 VOL=$(su "SELECT sum(qty) || '|' || count(*) FROM public.trades WHERE symbol='TSTA';")
 expect_eq "stats: last price, volume counted once per trade" service "$LAST|$VOL" "SELECT last_price || '|' || volume_24h || '|' || trade_count_24h FROM public.get_symbol_market_stats('TSTA');"
 FIRST=$(su "SELECT price FROM public.trades WHERE symbol='TSTA' ORDER BY created_at, id LIMIT 1;")
@@ -476,7 +477,7 @@ expect_err "anon cannot call market stats" anon "permission denied" "SELECT * FR
 expect_err "signed-in users cannot call market stats (they ignore the listing state)" "$ALICE" "permission denied" "SELECT * FROM public.get_symbol_market_stats('TSTU');"
 expect_err "signed-in users cannot call the market snapshot either" "$ALICE" "permission denied" "SELECT * FROM public.get_market_snapshot(ARRAY['TSTU']);"
 su "INSERT INTO public.orders (user_id, symbol, side, type, qty, price, status, filled_qty) SELECT '$BOB','TSTD','sell','limit',1,100+g,'open',0 FROM generate_series(1,60) g;" >/dev/null
-expect_eq "order book depth capped at 50" anon "50" "SELECT count(*) FROM public.get_order_book('TSTD', 1000) WHERE side='sell';"
+expect_eq "order book depth capped at 50" "$CAROL" "50" "SELECT count(*) FROM public.get_order_book('TSTD', 1000) WHERE side='sell';"
 su_eq "order book exposes no user or order ids" "_symbol,_depth,side,price,qty" "SELECT array_to_string(proargnames, ',') FROM pg_proc WHERE oid = 'public.get_order_book(text, integer)'::regprocedure;"
 
 # ------------------------------------------------- (c) read isolation ---
@@ -731,7 +732,7 @@ su "INSERT INTO public.user_roles (user_id, role) VALUES ('$NEGP','trader'), ('$
 legacy_fill "$NEGP" buy 1000 -1000000; legacy_fill "$NEGQ" sell -1000 0.0001; legacy_fill "$NANQ" buy "'NaN'" 1
 OPEN_BEFORE=$(su "SELECT count(*) FROM public.orders WHERE status IN ('open','partial');")
 CASH_BEFORE=$(total_cash)
-for mig in cash_opening_balance legacy_state_cleanup; do
+for mig in cash_opening_balance legacy_state_cleanup private_lockdown_anon; do
   f=$(ls "$REPO"/supabase/migrations/*_"$mig".sql 2>/dev/null | head -1)
   if [ -n "$f" ] && out=$("${PSQL[@]}" -1 -f "$f" 2>&1 >/dev/null); then ok "$mig migration applies to the legacy state"
   else bad "$mig migration applies to the legacy state" "${f:-*_$mig.sql not found} ${out:-}"; fi
@@ -766,7 +767,7 @@ section "(o) public market data API: anon, published instruments only, aggregate
 RIYADH_DAY="(date_trunc('day', now() AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'Asia/Riyadh')"
 PUBLIC_MARKET_FNS="'public_market_overview','public_market_summary','public_instrument','public_candles','public_recent_trades','public_shariah_rulings','public_company_profile'"
 su_eq "seeded demo instruments are not listed after the migrations" "0|true" "SELECT (SELECT count(*) FROM public.brands WHERE published AND (symbol IN ('2222','1120','7010','2010','EMAAR','ADCB','KSA-30') OR symbol ~ '^[A-Z]{3}[0-9]{3}\$')) || '|' || (SELECT count(*) > 250 FROM public.brands WHERE NOT published AND symbol ~ '^[A-Z]{3}[0-9]{3}\$');"
-expect_eq "no demo seed in the public market board" anon "0" "SELECT count(*) FROM public.public_market_overview() WHERE symbol IN ('2222','1120','7010','2010','EMAAR','ADCB','KSA-30') OR symbol ~ '^[A-Z]{3}[0-9]{3}\$';"
+expect_eq "no demo seed in the public market board" "$CAROL" "0" "SELECT count(*) FROM public.public_market_overview() WHERE symbol IN ('2222','1120','7010','2010','EMAAR','ADCB','KSA-30') OR symbol ~ '^[A-Z]{3}[0-9]{3}\$';"
 MKB=$(newuser mkt-buyer@test.local); MKS=$(newuser mkt-seller@test.local)
 su "INSERT INTO public.user_roles (user_id, role) VALUES ('$MKB','trader'), ('$MKS','trader');
     INSERT INTO public.brands (symbol, slug, name_ar, name_en, sector, reference_price, published, company_id) VALUES
@@ -790,32 +791,32 @@ su "UPDATE public.trades SET created_at = now() - interval '3 days' WHERE symbol
 LASTAT=$(su "SELECT max(created_at) FROM public.trades WHERE symbol='MKTA';")
 for fn in "public_market_overview()" "public_market_overview('$CO')" "public_market_summary()" "public_instrument('mkt-a')" "public_candles('MKTA','1d',10)" "public_recent_trades('MKTA',10)" "public_shariah_rulings()" "public_company_profile('$CO')"; do
   label=${fn//$CO/<company>}
-  expect_ok "anon can call $label" anon "SELECT count(*) FROM public.$fn;"
+  expect_err "anon cannot call $label (private lockdown)" anon "permission denied" "SELECT count(*) FROM public.$fn;"
   expect_ok "signed-in user can call $label" "$ALICE" "SELECT count(*) FROM public.$fn;"
 done
-expect_eq "overview: last price, 24h change vs the last trade >= 24h old, volume once per trade" anon "MKTA|51|-1.92|24|1304|2|$LASTAT" \
+expect_eq "overview: last price, 24h change vs the last trade >= 24h old, volume once per trade" "$CAROL" "MKTA|51|-1.92|24|1304|2|$LASTAT" \
   "SELECT symbol || '|' || trim_scale(last_price) || '|' || change_24h_pct || '|' || trim_scale(volume_24h_units) || '|' || trim_scale(volume_24h_value) || '|' || trades_24h || '|' || last_trade_at FROM public.public_market_overview() WHERE symbol='MKTA';"
-expect_eq "overview: listing data and the company of a published instrument" anon "mkt-a|Market A|retail|brand|50|$CO|Acme" \
+expect_eq "overview: listing data and the company of a published instrument" "$CAROL" "mkt-a|Market A|retail|brand|50|$CO|Acme" \
   "SELECT slug || '|' || name_en || '|' || sector || '|' || asset_class || '|' || trim_scale(reference_price) || '|' || company_id || '|' || company_name_en FROM public.public_market_overview() WHERE symbol='MKTA';"
-expect_eq "overview: no trade yet -> null prices, zero volume, reference price kept" anon "|||0|0|0||33.33" \
+expect_eq "overview: no trade yet -> null prices, zero volume, reference price kept" "$CAROL" "|||0|0|0||33.33" \
   "SELECT coalesce(last_price::text,'') || '|' || coalesce(change_24h_pct::text,'') || '|' || coalesce(last_trade_at::text,'') || '|' || volume_24h_units || '|' || volume_24h_value || '|' || trades_24h || '|' || coalesce(shariah_status,'') || '|' || trim_scale(reference_price) FROM public.public_market_overview() WHERE symbol='MKTB';"
 expect_eq "overview agrees with get_symbol_market_stats" service "t" \
   "SELECT (o.last_price, o.change_24h_pct, o.volume_24h_units, o.trades_24h) IS NOT DISTINCT FROM (s.last_price, s.change_24h_pct, s.volume_24h, s.trade_count_24h) FROM public.public_market_overview() o, public.get_symbol_market_stats('MKTA') s WHERE o.symbol='MKTA';"
-expect_eq "overview lists every published instrument, only those, by symbol" anon "true|0|true" \
+expect_eq "overview lists every published instrument, only those, by symbol" "$CAROL" "true|0|true" \
   "SELECT ((SELECT count(*) FROM public.public_market_overview()) = (SELECT listed_count FROM public.public_market_summary())) || '|' || (SELECT count(*) FROM public.public_market_overview() WHERE symbol = 'TSTU') || '|' || (SELECT array_agg(symbol) = array_agg(symbol ORDER BY symbol) FROM public.public_market_overview());"
-su_eq "listed count = published instruments" "t" "SELECT (SELECT count(*) FROM public.brands WHERE published) = $(q anon "SELECT listed_count FROM public.public_market_summary();");"
+su_eq "listed count = published instruments" "t" "SELECT (SELECT count(*) FROM public.brands WHERE published) = $(q "$CAROL" "SELECT listed_count FROM public.public_market_summary();");"
 PUB_TRADES=$(su "SELECT count(*) || '|' || coalesce(trim_scale(round(sum(t.qty * t.price), 2)), 0) || '|' || (SELECT max(t2.created_at) FROM public.trades t2 JOIN public.brands b2 ON b2.symbol = t2.symbol AND b2.published) FROM public.trades t JOIN public.brands b ON b.symbol = t.symbol AND b.published WHERE t.created_at > now() - interval '24 hours';")
-expect_eq "summary: 24h trades, value and last trade over published instruments" anon "$PUB_TRADES" \
+expect_eq "summary: 24h trades, value and last trade over published instruments" "$CAROL" "$PUB_TRADES" \
   "SELECT trades_24h || '|' || trim_scale(volume_24h_value) || '|' || last_trade_at FROM public.public_market_summary();"
-expect_eq "summary = sum of the board rows" anon "t" \
+expect_eq "summary = sum of the board rows" "$CAROL" "t" \
   "SELECT (s.trades_24h, s.volume_24h_value, s.last_trade_at) = (SELECT sum(trades_24h), sum(volume_24h_value), max(last_trade_at) FROM public.public_market_overview()) FROM public.public_market_summary() s;"
-expect_eq "instrument by slug: today's open/high/low and the band anchored on the previous close" anon "MKTA|55|55|51|52|41.60|62.40" \
+expect_eq "instrument by slug: today's open/high/low and the band anchored on the previous close" "$CAROL" "MKTA|55|55|51|52|41.60|62.40" \
   "SELECT symbol || '|' || trim_scale(day_open) || '|' || trim_scale(day_high) || '|' || trim_scale(day_low) || '|' || trim_scale(band_reference) || '|' || band_low || '|' || band_high FROM public.public_instrument('mkt-a');"
-expect_eq "instrument by symbol, case-insensitive" anon "MKTA|MKTA|MKTA" \
+expect_eq "instrument by symbol, case-insensitive" "$CAROL" "MKTA|MKTA|MKTA" \
   "SELECT (SELECT symbol FROM public.public_instrument('MKTA')) || '|' || (SELECT symbol FROM public.public_instrument(' mkta ')) || '|' || (SELECT symbol FROM public.public_instrument('Mkt-A'));"
-expect_eq "instrument: unknown, unpublished or malformed -> no row" anon "0" \
+expect_eq "instrument: unknown, unpublished or malformed -> no row" "$CAROL" "0" \
   "SELECT (SELECT count(*) FROM public.public_instrument('nope')) + (SELECT count(*) FROM public.public_instrument('TSTU')) + (SELECT count(*) FROM public.public_instrument(NULL)) + (SELECT count(*) FROM public.public_instrument(repeat('a', 65)));"
-expect_eq "instrument without trades: no day range, band from the reference price" anon "|||33.33|26.67|39.99" \
+expect_eq "instrument without trades: no day range, band from the reference price" "$CAROL" "|||33.33|26.67|39.99" \
   "SELECT coalesce(day_open::text,'') || '|' || coalesce(day_high::text,'') || '|' || coalesce(day_low::text,'') || '|' || trim_scale(band_reference) || '|' || band_low || '|' || band_high FROM public.public_instrument('MKTB');"
 # The band shown is exactly the range match_order accepts, at both edges.
 band_edge() { # band_edge <name> <user> <symbol> <side> <price> <expect: open|PRICE_OUT_OF_BAND>
@@ -833,9 +834,9 @@ band_edge "rounded band: engine accepts 39.99 (33.33 * 1.2 = 39.996)" "$MKB" MKT
 band_edge "rounded band: engine refuses 40.00" "$MKB" MKTB buy 40.00 PRICE_OUT_OF_BAND
 band_edge "rounded band: engine accepts 26.67 (33.33 * 0.8 = 26.664)" "$MKB" MKTB buy 26.67 open
 band_edge "rounded band: engine refuses 26.66" "$MKB" MKTB buy 26.66 PRICE_OUT_OF_BAND
-expect_eq "recent trades: newest first, price and quantity only" anon "51x4,55x20,52x5,50x10" \
+expect_eq "recent trades: newest first, price and quantity only" "$CAROL" "51x4,55x20,52x5,50x10" \
   "SELECT string_agg(trim_scale(price) || 'x' || trim_scale(qty), ',' ORDER BY n) FROM public.public_recent_trades('mkta') WITH ORDINALITY AS r(price, qty, traded_at, n);"
-expect_eq "recent trades: limit honoured" anon "51x4,55x20" \
+expect_eq "recent trades: limit honoured" "$CAROL" "51x4,55x20" \
   "SELECT string_agg(trim_scale(price) || 'x' || trim_scale(qty), ',' ORDER BY n) FROM public.public_recent_trades('MKTA', 2) WITH ORDINALITY AS r(price, qty, traded_at, n);"
 # Candles on fixed timestamps (Asia/Riyadh = UTC+3): three trades in the
 # 09:00 hour, one at 11:15, one at 01:30 the next Riyadh day (still
@@ -845,12 +846,12 @@ su "UPDATE public.trades SET created_at = CASE price WHEN 10 THEN timestamptz '2
       WHEN 9 THEN timestamptz '2026-01-10 09:50+03' WHEN 11 THEN timestamptz '2026-01-10 11:15+03' ELSE timestamptz '2026-01-11 01:30+03' END
     WHERE symbol='MKTC';" >/dev/null
 CANDLE="to_char(bucket_start AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI') || '|' || trim_scale(open_price) || '|' || trim_scale(high_price) || '|' || trim_scale(low_price) || '|' || trim_scale(close_price) || '|' || trim_scale(volume_units) || '|' || trade_count"
-expect_eq "1d candles: Asia/Riyadh days, OHLC by trade time, volume in units" anon "2026-01-09T21:00|10|12|9|11|10|4
+expect_eq "1d candles: Asia/Riyadh days, OHLC by trade time, volume in units" "$CAROL" "2026-01-09T21:00|10|12|9|11|10|4
 2026-01-10T21:00|11.5|11.5|11.5|11.5|5|1" "SELECT $CANDLE FROM public.public_candles('mktc', '1d', 10);"
-expect_eq "1h candles: only hours that have trades, oldest first" anon "2026-01-10T06:00|10|12|9|9|6|3
+expect_eq "1h candles: only hours that have trades, oldest first" "$CAROL" "2026-01-10T06:00|10|12|9|9|6|3
 2026-01-10T08:00|11|11|11|11|4|1
 2026-01-10T22:00|11.5|11.5|11.5|11.5|5|1" "SELECT $CANDLE FROM public.public_candles('MKTC', '1h', 10);"
-expect_eq "candles limit keeps the most recent buckets, still ascending" anon "2026-01-10T08:00|11|11|11|11|4|1
+expect_eq "candles limit keeps the most recent buckets, still ascending" "$CAROL" "2026-01-10T08:00|11|11|11|11|4|1
 2026-01-10T22:00|11.5|11.5|11.5|11.5|5|1" "SELECT $CANDLE FROM public.public_candles('MKTC', '1h', 2);"
 # 5000 trades spread over the past, one in the current hour: the latest
 # bucket is read through the index, never by scanning the history.
@@ -861,35 +862,35 @@ su "INSERT INTO public.brands (symbol, slug, name_ar, name_en, reference_price, 
     ANALYZE public.trades;" >/dev/null
 SCAN=$(su "SELECT count(*) FROM public.public_candles('CNDL', '1h', 1); SELECT seq_scan || '|' || (idx_tup_fetch < 50) FROM pg_stat_xact_user_tables WHERE relname = 'trades';" | tail -1)
 check "candles: the latest bucket is read by index, no scan of the trade history" "$SCAN" "0|true"
-expect_eq "candles: that bucket is still complete" anon "11|11|2|1" "SELECT trim_scale(open_price) || '|' || trim_scale(close_price) || '|' || trim_scale(volume_units) || '|' || trade_count FROM public.public_candles('CNDL', '1h', 1);"
+expect_eq "candles: that bucket is still complete" "$CAROL" "11|11|2|1" "SELECT trim_scale(open_price) || '|' || trim_scale(close_price) || '|' || trim_scale(volume_units) || '|' || trade_count FROM public.public_candles('CNDL', '1h', 1);"
 SCAN=$(su "SELECT count(*) FROM public.public_candles('CNDL', '1d', 500); SELECT seq_scan FROM pg_stat_xact_user_tables WHERE relname = 'trades';" | tail -1)
 check "candles: 500 daily buckets without a sequential scan of trades" "$SCAN" "0"
-expect_eq "candles: every trade counted once across the daily buckets" anon "5001|5002" "SELECT sum(trade_count) || '|' || trim_scale(sum(volume_units)) FROM public.public_candles('CNDL', '1d', 500);"
-expect_eq "candles: unknown interval or symbol -> nothing" anon "0" \
+expect_eq "candles: every trade counted once across the daily buckets" "$CAROL" "5001|5002" "SELECT sum(trade_count) || '|' || trim_scale(sum(volume_units)) FROM public.public_candles('CNDL', '1d', 500);"
+expect_eq "candles: unknown interval or symbol -> nothing" "$CAROL" "0" \
   "SELECT (SELECT count(*) FROM public.public_candles('MKTC', '5m', 10)) + (SELECT count(*) FROM public.public_candles('NOPE', '1d', 10)) + (SELECT count(*) FROM public.public_candles('TSTU', '1d', 10));"
-expect_eq "old trades only: last price kept, 24h change 0, no 24h volume" anon "11.5|0.00|0|0" \
+expect_eq "old trades only: last price kept, 24h change 0, no 24h volume" "$CAROL" "11.5|0.00|0|0" \
   "SELECT trim_scale(last_price) || '|' || change_24h_pct || '|' || volume_24h_units || '|' || trades_24h FROM public.public_market_overview() WHERE symbol='MKTC';"
 # Caps: 600 hourly trades (buyer = seller, units unchanged) and 1000 extra listings.
 su "INSERT INTO public.trades (symbol, asset_class, qty, price, buyer_id, seller_id, created_at)
     SELECT 'MKTK', 'brand', 1, 10, '$MKB', '$MKB', now() - interval '40 days' - g * interval '1 hour' FROM generate_series(1, 600) g;" >/dev/null
-expect_eq "candles capped at 500 buckets (default 200, minimum 1)" anon "500|200|200|1" \
+expect_eq "candles capped at 500 buckets (default 200, minimum 1)" "$CAROL" "500|200|200|1" \
   "SELECT (SELECT count(*) FROM public.public_candles('MKTK', '1h', 100000)) || '|' || (SELECT count(*) FROM public.public_candles('MKTK', '1h', NULL)) || '|' || (SELECT count(*) FROM public.public_candles('MKTK', '1h')) || '|' || (SELECT count(*) FROM public.public_candles('MKTK', '1h', -5));"
-expect_eq "recent trades capped at 50 (default 20, minimum 1)" anon "50|20|1" \
+expect_eq "recent trades capped at 50 (default 20, minimum 1)" "$CAROL" "50|20|1" \
   "SELECT (SELECT count(*) FROM public.public_recent_trades('MKTK', 100000)) || '|' || (SELECT count(*) FROM public.public_recent_trades('MKTK')) || '|' || (SELECT count(*) FROM public.public_recent_trades('MKTK', 0));"
 su "INSERT INTO public.brands (symbol, slug, name_ar, name_en, reference_price, published)
     SELECT 'CAP' || lpad(g::text, 4, '0'), 'cap' || lpad(g::text, 4, '0'), 'c', 'Cap', 1, true FROM generate_series(1, 1000) g;" >/dev/null
-expect_eq "market board capped at 1000 rows; the summary still counts every listing" anon "1000|true" \
+expect_eq "market board capped at 1000 rows; the summary still counts every listing" "$CAROL" "1000|true" \
   "SELECT (SELECT count(*) FROM public.public_market_overview()) || '|' || ((SELECT listed_count FROM public.public_market_summary()) > 1000);"
 su "DELETE FROM public.brands WHERE symbol LIKE 'CAP____';" >/dev/null
 # Shariah: the ruling in force, same pick as the engine.
 q "$BOARD" "INSERT INTO public.shariah_decisions (symbol, status, reason) VALUES ('MKTA','halal','compliant');" >/dev/null
 q "$BOARD" "INSERT INTO public.shariah_decisions (symbol, status, reason, change_reason) VALUES ('MKTA','reviewing','annual review','annual review');" >/dev/null
 q "$BOARD" "INSERT INTO public.shariah_decisions (symbol, status, reason) VALUES ('TSTU','halal','unlisted');" >/dev/null
-expect_eq "rulings: the ruling in force with its reason" anon "MKTA|mkt-a|reviewing|annual review" \
+expect_eq "rulings: the ruling in force with its reason" "$CAROL" "MKTA|mkt-a|reviewing|annual review" \
   "SELECT symbol || '|' || slug || '|' || status || '|' || reason FROM public.public_shariah_rulings() WHERE symbol='MKTA';"
 expect_eq "rulings match current_shariah_status for every listed symbol" service "0|true" \
   "SELECT (SELECT count(*) FROM public.public_shariah_rulings() r WHERE r.status IS DISTINCT FROM public.current_shariah_status(r.symbol)) || '|' || ((SELECT count(*) FROM public.public_shariah_rulings()) = (SELECT count(*) FROM public.brands b WHERE b.published AND EXISTS (SELECT 1 FROM public.shariah_decisions d WHERE d.symbol = b.symbol)));"
-expect_eq "rulings and board: unpublished instruments excluded, status on the board" anon "0|reviewing" \
+expect_eq "rulings and board: unpublished instruments excluded, status on the board" "$CAROL" "0|reviewing" \
   "SELECT (SELECT count(*) FROM public.public_shariah_rulings() WHERE symbol='TSTU') || '|' || (SELECT shariah_status FROM public.public_market_overview() WHERE symbol='MKTA');"
 expect_err "anon cannot read who ruled (reviewer_id)" anon "permission denied" "SELECT reviewer_id FROM public.shariah_decisions LIMIT 1;"
 expect_err "anon cannot read updated_by either" anon "permission denied" "SELECT updated_by FROM public.shariah_decisions LIMIT 1;"
@@ -909,12 +910,12 @@ expect_eq "the audit trail stays hidden from other users" "$NOROLE" "0" "SELECT 
 expect_eq "shariah_decision_is_mine answers for the caller only" "$NOROLE" "f" "SELECT public.shariah_decision_is_mine('$TSTU_DEC');"
 expect_err "anon cannot call shariah_decision_is_mine" anon "permission denied" "SELECT public.shariah_decision_is_mine('$TSTU_DEC');"
 # Company profile.
-expect_eq "company profile: a company with a published instrument" anon "$CO|Acme" "SELECT id || '|' || name_en FROM public.public_company_profile('$CO');"
-expect_eq "company profile: its published instruments" anon "MKTA,NEWB,TSTC" "SELECT string_agg(symbol, ',' ORDER BY symbol) FROM public.public_market_overview('$CO');"
-expect_eq "company profile: no published instrument or unknown id -> nothing" anon "0|0" \
+expect_eq "company profile: a company with a published instrument" "$CAROL" "$CO|Acme" "SELECT id || '|' || name_en FROM public.public_company_profile('$CO');"
+expect_eq "company profile: its published instruments" "$CAROL" "MKTA,NEWB,TSTC" "SELECT string_agg(symbol, ',' ORDER BY symbol) FROM public.public_market_overview('$CO');"
+expect_eq "company profile: no published instrument or unknown id -> nothing" "$CAROL" "0|0" \
   "SELECT (SELECT count(*) FROM public.public_company_profile('$NEWCO')) || '|' || (SELECT count(*) FROM public.public_company_profile(gen_random_uuid()));"
 # No user, order, trade, instrument or reviewer ids anywhere.
-IDS_OUT=$(q anon "SELECT (to_jsonb(r) - 'company_id')::text FROM public.public_market_overview() r;
+IDS_OUT=$(q "$CAROL" "SELECT (to_jsonb(r) - 'company_id')::text FROM public.public_market_overview() r;
   SELECT (to_jsonb(r) - 'company_id')::text FROM public.public_market_overview('$CO') r;
   SELECT to_jsonb(r)::text FROM public.public_market_summary() r;
   SELECT (to_jsonb(r) - 'company_id')::text FROM public.public_instrument('mkt-a') r;
@@ -939,7 +940,7 @@ mtrade MKTX 5 20
 XBID=$(mo_id "$MKB" MKTX buy limit 2 19)
 XASK=$(mo_id "$MKS" MKTX sell limit 3 21)
 q "$BOARD" "INSERT INTO public.shariah_decisions (symbol, status) VALUES ('MKTX','halal');" >/dev/null
-LISTED0=$(q anon "SELECT listed_count FROM public.public_market_summary();")
+LISTED0=$(q "$CAROL" "SELECT listed_count FROM public.public_market_summary();")
 POS0=$(su "SELECT md5(string_agg(user_id || symbol || qty || '/' || coalesce(avg_price::text, ''), ',' ORDER BY user_id, symbol)) FROM public.positions;")
 CASH0=$(total_cash); LEDGER0=$(su "SELECT count(*) FROM public.cash_ledger;"); TRADES0=$(su "SELECT count(*) FROM public.trades;")
 expect_err "non-admin actor refused" service "FORBIDDEN_ADMIN_REQUIRED" "SELECT * FROM public.set_instrument_published('MKTX', false, '$BOB');"
@@ -952,14 +953,14 @@ su_eq "closed orders audited as delisted by the admin" "cancelled|delisted|$ADMI
   "SELECT (SELECT status FROM public.orders WHERE id='$XBID') || '|' || (SELECT action || '|' || changed_by FROM public.orders_audit WHERE order_id='$XBID') || '|' || (SELECT status FROM public.orders WHERE id='$XASK') || '|' || (SELECT action || '|' || changed_by FROM public.orders_audit WHERE order_id='$XASK');"
 check "unpublish leaves positions untouched" "$(su "SELECT md5(string_agg(user_id || symbol || qty || '/' || coalesce(avg_price::text, ''), ',' ORDER BY user_id, symbol)) FROM public.positions;")" "$POS0"
 check "unpublish leaves cash, the ledger and trades untouched" "$(total_cash)|$(su "SELECT count(*) FROM public.cash_ledger;")|$(su "SELECT count(*) FROM public.trades;")" "$CASH0|$LEDGER0|$TRADES0"
-expect_eq "unpublished instrument disappears from every public result" anon "0|0|0|0|0|0|0|0" \
+expect_eq "unpublished instrument disappears from every public result" "$CAROL" "0|0|0|0|0|0|0|0" \
   "SELECT (SELECT count(*) FROM public.public_market_overview() WHERE symbol='MKTX') || '|' || (SELECT count(*) FROM public.public_instrument('mkt-x')) || '|' || (SELECT count(*) FROM public.public_candles('MKTX', '1d', 10)) || '|' || (SELECT count(*) FROM public.public_recent_trades('MKTX', 10)) || '|' || (SELECT count(*) FROM public.public_shariah_rulings() WHERE symbol='MKTX') || '|' || (SELECT count(*) FROM public.get_order_book('MKTX', 10)) || '|' || (SELECT count(*) FROM public.get_symbol_last_trade('MKTX')) || '|' || (SELECT count(*) FROM public.public_market_summary() WHERE listed_count <> $LISTED0 - 1);"
 expect_err "no new order on an unpublished instrument" service "INSTRUMENT_NOT_FOUND" "SELECT * FROM public.match_order('$MKB','MKTX','brand','buy','limit',1,20);"
 expect_err "a resting order cannot be written for an unpublished instrument at all" service "INSTRUMENT_NOT_FOUND" \
   "INSERT INTO public.orders (user_id, symbol, side, type, qty, price, status, filled_qty) VALUES ('$MKB','MKTX','buy','limit',1,20,'open',0);"
 expect_eq "unpublish again is a no-op" service "false|0" "SELECT changed || '|' || cancelled_orders FROM public.set_instrument_published('MKTX', false, '$ADMIN');"
 expect_eq "republish" service "MKTX|true|true|0" "SELECT symbol || '|' || published || '|' || changed || '|' || cancelled_orders FROM public.set_instrument_published('MKTX', true, '$ADMIN');"
-expect_eq "republished instrument is back on the board with its history" anon "MKTX|20" "SELECT symbol || '|' || trim_scale(last_price) FROM public.public_market_overview() WHERE symbol='MKTX';"
+expect_eq "republished instrument is back on the board with its history" "$CAROL" "MKTX|20" "SELECT symbol || '|' || trim_scale(last_price) FROM public.public_market_overview() WHERE symbol='MKTX';"
 su "INSERT INTO public.brands (symbol, slug, name_ar, name_en, reference_price, published) VALUES ('MKTZ','mkt-z','mz','Market Z',0,false);" >/dev/null
 expect_err "publishing needs a positive reference price" service "INVALID_PRICE" "SELECT * FROM public.set_instrument_published('MKTZ', true, '$ADMIN');"
 OUT=$(su "UPDATE public.brands SET published = true WHERE symbol='MKTZ';")
@@ -971,12 +972,13 @@ q "$BOARD" "INSERT INTO public.shariah_decisions (symbol, status) VALUES ('MKTY'
 expect_eq "any ruling in force is enough to list" service "MKTY|true" "SELECT symbol || '|' || published FROM public.set_instrument_published('MKTY', true, '$ADMIN');"
 su_eq "every publish / unpublish above wrote its audit row" "t" "SELECT (SELECT count(*) FROM public.audit_log WHERE action IN ('brand.publish','brand.unpublish') AND entity_id IN (SELECT id::text FROM public.brands WHERE symbol IN ('MKTX','MKTY'))) = 4;"
 expect_err "published reference price cannot be set to 0" service "brands_published_reference_price" "UPDATE public.brands SET reference_price = 0 WHERE symbol='MKTA';"
-for mig in public_market_data instrument_publish_control listing_control_and_public_reads fixer_security_hardening fixer_market_rules fixer_access_request_siblings fixer_execute_allowlist; do
+for mig in public_market_data instrument_publish_control listing_control_and_public_reads fixer_security_hardening fixer_market_rules fixer_access_request_siblings fixer_execute_allowlist private_lockdown_anon; do
   f=$(ls "$REPO"/supabase/migrations/*_"$mig".sql 2>/dev/null | head -1)
   if [ -n "$f" ] && out=$("${PSQL[@]}" -1 -f "$f" 2>&1 >/dev/null); then ok "$mig migration re-applies cleanly"
   else bad "$mig migration re-applies cleanly" "${f:-*_$mig.sql not found} ${out:-}"; fi
 done
-expect_eq "grants survive a re-apply" anon "MKTA" "SELECT symbol FROM public.public_instrument('mkt-a');"
+expect_eq "grants survive a re-apply" "$CAROL" "MKTA" "SELECT symbol FROM public.public_instrument('mkt-a');"
+expect_err "anon stays locked out after a re-apply" anon "permission denied" "SELECT symbol FROM public.public_instrument('mkt-a');"
 
 section "(o) delisting the demo instruments (migration)"
 # MKTD: no company, no submission (a demo seed). MKTA belongs to a company,

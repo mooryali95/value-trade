@@ -39,24 +39,19 @@ which pins both defaults to `false`.
 - E-mail/password sign-in for existing users (used by e2e tests).
 - Password reset (`/auth?mode=forgot`).
 
-## 3. Private mode (optional, default OFF)
+## 3. Private mode (always on)
 
-- What: `VITE_PRIVATE_MODE` (see `src/lib/config/private-mode.ts`). When set to
-  `true` (also `1`/`on`/`yes`) at build time:
-  - anonymous visitors on `/market`, `/market/$slug`, `/trade/$symbol`,
-    `/company/$id` and `/shariah` are redirected to `/auth?redirect=…`
-    (after hydration, once the browser session is known);
-  - the Market/Shariah links are hidden from anonymous visitors (header,
-    mobile menu, footer);
-  - `/sitemap.xml` lists only `/` and the `/legal/*` pages (no instruments);
-  - every page gets `<meta name="robots" content="noindex, nofollow">` and an
-    `X-Robots-Tag: noindex, nofollow` response header.
-- Where: Lovable project environment / build variables -> add
-  `VITE_PRIVATE_MODE=true`, then republish (a `VITE_` value is baked into the
-  build, so a rebuild is required to switch it on or off).
-- Keep it OFF in CI/e2e: the e2e and a11y suites browse the market anonymously.
-- Limitation: this is UI gating. Public market reads (`brands`,
-  `public_*` RPCs) remain anon-readable at the database until their
-  authenticated replacements ship (roadmap-v2 Phase 1, needs a migration).
-- Verify: in a private window `/market` lands on `/auth`; `curl -I /` shows
-  `X-Robots-Tag`; `/sitemap.xml` has no `/market` entries.
+- `isPrivateMode()` now always returns true; `VITE_PRIVATE_MODE` is no longer
+  needed. Anonymous visitors see only the landing page, legal pages, sign-in,
+  password reset, request-access and invite flows. Market pages redirect to
+  `/auth`, the sitemap lists only `/` and `/legal/*`, and every page is noindex.
+- e2e and a11y suites browse market pages as a signed-in user.
+
+## 4. Apply the Phase 1 lockdown migration
+
+- Follow `docs/internal-ipo/phase-1-lockdown-owner-steps.md` (AR/EN): merge the
+  code first, then apply `20261015090000_private_lockdown_anon.sql`
+  byte-for-byte, run the verify SQL, check `STORAGE_*` / `DEFAULT_PRIVS_SKIPPED`
+  warnings, and smoke-test with a signed-in hard refresh.
+- Until it is applied, the database still lets anon read `brands` and the
+  `public_*` RPCs even though the UI no longer does.

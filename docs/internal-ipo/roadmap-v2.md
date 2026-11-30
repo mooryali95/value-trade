@@ -190,6 +190,7 @@ erDiagram
 
 ### Phase 1: Private lockdown (M, 2 wks; depends on Phase 0's migration ledger)
 Phase 1 can start in parallel with Phase 0 but cannot exit before it. Tenant-scoped replacements come in Phase 2.
+- **Status (2026-11):** lockdown implemented as `20261015090000_private_lockdown_anon.sql` (replaces the planned `20261205_000_revoke_anon_market.sql`); private mode is unconditional and all market reads run as the signed-in user. Exit requires the owner to apply the migration per `docs/internal-ipo/phase-1-lockdown-owner-steps.md`. The audit-read compliance role is deferred to Phase 4.
 - **Goal:** nothing reaches the public.
 - **Scope:**
   - Revoke anon on:

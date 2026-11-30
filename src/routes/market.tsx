@@ -152,7 +152,7 @@ function MarketPage() {
         crumbs={[{ label: t("marketOverview") }]}
       />
 
-      {market.isLoading ? (
+      {market.isPending ? (
         <div className="space-y-4">
           <LuxurySkeleton lines={2} className="max-w-md" />
           <LuxurySkeleton lines={8} />

@@ -5,6 +5,7 @@ import {
   parsePrivateMode,
   privateModeDecision,
   privateRobotsValue,
+  robotsTxtBody,
   showNavLink,
   sitemapStaticPaths,
 } from "./private-mode";
@@ -18,8 +19,11 @@ describe("parsePrivateMode", () => {
   it("accepts explicit truthy values", () => {
     for (const v of ["true", "TRUE", " 1 ", "on", "yes", true]) expect(parsePrivateMode(v)).toBe(true);
   });
-  it("is OFF in the test environment (suites rely on anonymous market access)", () => {
-    expect(isPrivateMode()).toBe(false);
+  it("is unconditionally ON (internal-only platform), whatever the env says", () => {
+    expect(isPrivateMode()).toBe(true);
+    process.env["VITE_PRIVATE_MODE"] = "false";
+    expect(isPrivateMode()).toBe(true);
+    delete process.env["VITE_PRIVATE_MODE"];
   });
 });
 
@@ -80,5 +84,26 @@ describe("nav, sitemap, robots", () => {
   it("emits noindex only when enabled", () => {
     expect(privateRobotsValue(false)).toBeNull();
     expect(privateRobotsValue(true)).toBe("noindex, nofollow");
+  });
+  it("noindex is always on because private mode is unconditional", () => {
+    expect(isPrivateMode()).toBe(true);
+    expect(privateRobotsValue(isPrivateMode())).toBe("noindex, nofollow");
+  });
+  it("robots.txt disallows every gated path and points at the sitemap", () => {
+    const txt = robotsTxtBody("https://example.test");
+    for (const p of ["/market", "/trade/", "/company/", "/shariah", "/api/", "/auth"]) {
+      expect(txt).toContain(`Disallow: ${p}`);
+    }
+    expect(txt).toContain("Allow: /legal/");
+    expect(txt).toContain("Sitemap: https://example.test/sitemap.xml");
+  });
+});
+
+describe("sitemap route", () => {
+  it("has no database client or brands read", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("src/routes/sitemap[.]xml.ts", "utf8");
+    expect(src).not.toMatch(/supabase-js|createClient|\.from\(/);
+    expect(src).toContain("sitemapStaticPaths(true)");
   });
 });

@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireMarketAuth } from "@/lib/market/market-auth.middleware";
 
 const SymbolInput = z.object({ symbol: z.string().min(1).max(32) });
 
@@ -8,31 +9,27 @@ export type BookLevel = { price: number; qty: number };
 export type PublicBook = { bids: BookLevel[]; asks: BookLevel[]; lastPrice: number | null; lastTradedAt: string | null };
 
 /**
- * Aggregated order book and last trades for a symbol. Market depth is public
- * data: the database function returns price/size levels only, never any
+ * Aggregated order book and last trades for a symbol, for signed-in users
+ * (private lockdown; anonymous callers get AUTH_REQUIRED): the database function returns price/size levels only, never any
  * counterparty identity, for published instruments only. A malformed symbol
  * is an empty book; a database failure throws MARKET_DATA_UNAVAILABLE (so
  * the page shows an error state, not an empty book).
  */
 export const getBook = createServerFn({ method: "GET" })
+  .middleware([requireMarketAuth])
   .inputValidator((input: { symbol: string }) => {
     const parsed = SymbolInput.safeParse(input);
     return parsed.success ? parsed.data : { symbol: "" };
   })
-  .handler(async ({ data }): Promise<PublicBook> => {
+  .handler(async ({ data, context }): Promise<PublicBook> => {
     // Symbols are stored upper-case (brands_guard).
     const symbol = data.symbol.trim().toUpperCase();
     if (!/^[A-Z0-9._-]{1,32}$/.test(symbol)) {
       return { bids: [], asks: [], lastPrice: null, lastTradedAt: null };
     }
-    const { getPublicClient } = await import("./book.server");
-    let client: ReturnType<typeof getPublicClient>;
-    try {
-      client = getPublicClient();
-    } catch {
-      console.error("[getBook] client unavailable");
-      throw new Error("MARKET_DATA_UNAVAILABLE");
-    }
+    // Private lockdown: read as the signed-in caller (AUTH_REQUIRED without a session).
+    const { isPermissionDenied } = await import("@/lib/market/market-client.server");
+    const client = context.supabase;
 
     const [book, lastTrade] = await Promise.all([
       client.rpc("get_order_book", { _symbol: symbol, _depth: 12 }),
@@ -40,6 +37,7 @@ export const getBook = createServerFn({ method: "GET" })
     ]);
     for (const r of [book, lastTrade]) {
       if (r.error) {
+        if (isPermissionDenied(r.error)) throw new Error("AUTH_REQUIRED");
         console.error("[getBook] rpc failed", r.error.code ?? "unknown");
         throw new Error("MARKET_DATA_UNAVAILABLE");
       }

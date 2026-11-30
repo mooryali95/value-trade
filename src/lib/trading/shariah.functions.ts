@@ -196,7 +196,19 @@ export const listDecisionAudit = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => parseOr(z.object({ decisionId: z.string().uuid() }), input))
   .handler(async ({ data, context }) => {
-    const { data: rows } = await context.supabase
+    // Audit trail is restricted to Shariah board members and platform admins
+    // (RLS enforces the same scoping in SQL; a compliance role is deferred).
+    const { supabase, userId } = context;
+    const [board, admin] = await Promise.all([
+      supabase.rpc("has_role", { _user_id: userId, _role: "shariah_board" }),
+      supabase.rpc("has_role", { _user_id: userId, _role: "platform_admin" }),
+    ]);
+    if (board.error || admin.error) {
+      console.error("[shariah] has_role failed", board.error?.code ?? admin.error?.code ?? "unknown");
+      throw new Error("INTERNAL_ERROR");
+    }
+    if (!board.data && !admin.data) throw new Error("FORBIDDEN");
+    const { data: rows } = await supabase
       .from("shariah_decision_audit")
       .select("*")
       .eq("decision_id", data.decisionId)

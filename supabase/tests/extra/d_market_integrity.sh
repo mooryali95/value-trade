@@ -80,20 +80,21 @@ cnd_fn() {
 }
 for c_case in "1h 1" "1h 24" "1h 500" "1h 5000" "1d 1" "1d 30" "1d 200" "1d 1000" "1d 0" "1h -5"; do
   read -r c_int c_lim <<<"$c_case"
-  check "candles $c_int limit $c_lim = naive GROUP BY" "$(q anon "$(cnd_fn "$c_int" "$c_lim")")" "$(su "$(cnd_naive "$c_int" "$c_lim")")"
+  check "candles $c_int limit $c_lim = naive GROUP BY" "$(q "$CAROL" "$(cnd_fn "$c_int" "$c_lim")")" "$(su "$(cnd_naive "$c_int" "$c_lim")")"
 done
 C_DAYS=$(su "SELECT count(DISTINCT date_trunc('day', created_at AT TIME ZONE 'Asia/Riyadh')) FROM public.trades WHERE symbol='DCND';")
 C_HOURS=$(su "SELECT count(DISTINCT date_trunc('hour', created_at)) FROM public.trades WHERE symbol='DCND';")
 check "fixture spans many days and more than 500 hours" "$([ "$C_DAYS" -gt 30 ] && [ "$C_HOURS" -gt 500 ] && echo yes)" "yes"
-check "'1d' is capped at 366 buckets, '1h' at 500" "$(q anon "SELECT count(*) FROM public.public_candles('DCND','1d',100000);")|$(q anon "SELECT count(*) FROM public.public_candles('DCND','1h',100000);")" "$(( C_DAYS < 366 ? C_DAYS : 366 ))|500"
-expect_eq "ties on time: open = first by id, close = last by id (Riyadh day)" anon "13.33|12.22" \
+check "'1d' is capped at 366 buckets, '1h' at 500" "$(q "$CAROL" "SELECT count(*) FROM public.public_candles('DCND','1d',100000);")|$(q "$CAROL" "SELECT count(*) FROM public.public_candles('DCND','1h',100000);")" "$(( C_DAYS < 366 ? C_DAYS : 366 ))|500"
+expect_eq "ties on time: open = first by id, close = last by id (Riyadh day)" "$CAROL" "13.33|12.22" \
   "SELECT trim_scale(open_price) || '|' || trim_scale(close_price) FROM public.public_candles('DCND','1d',200) WHERE bucket_start = timestamptz '2026-09-20 00:00:00+03';"
-expect_eq "symbol is case- and space-insensitive" anon "1" "SELECT count(*) FROM public.public_candles('  dcnd ','1d',1);"
-expect_eq "an unknown interval returns nothing" anon "0" "SELECT count(*) FROM public.public_candles('DCND','5m',10);"
-expect_eq "an unpublished instrument returns nothing" anon "0" "SELECT count(*) FROM public.public_candles('TSTU','1d',10);"
+expect_eq "symbol is case- and space-insensitive" "$CAROL" "1" "SELECT count(*) FROM public.public_candles('  dcnd ','1d',1);"
+expect_eq "an unknown interval returns nothing" "$CAROL" "0" "SELECT count(*) FROM public.public_candles('DCND','5m',10);"
+expect_eq "an unpublished instrument returns nothing" "$CAROL" "0" "SELECT count(*) FROM public.public_candles('TSTU','1d',10);"
 check "public_candles runs with jit off and a pinned search_path" "$(su "SELECT (proconfig @> ARRAY['jit=off']) || '|' || (proconfig @> ARRAY['search_path=public']) FROM pg_proc WHERE oid = 'public.public_candles(text, text, integer)'::regprocedure;")" "true|true"
 check "covering index on trades (symbol, created_at, id) INCLUDE (price, qty)" "$(su "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='trades' AND indexname='idx_trades_symbol_time_cover';")" "1"
-check "anon and signed-in users may read candles (market data)" "$(su "SELECT has_function_privilege('anon', 'public.public_candles(text, text, integer)', 'EXECUTE') || '|' || has_function_privilege('authenticated', 'public.public_candles(text, text, integer)', 'EXECUTE');")" "true|true"
+check "only signed-in users may read candles (anon denied, private lockdown)" "$(su "SELECT has_function_privilege('anon', 'public.public_candles(text, text, integer)', 'EXECUTE') || '|' || has_function_privilege('authenticated', 'public.public_candles(text, text, integer)', 'EXECUTE');")" "false|true"
+expect_err "anon cannot read candles" anon "permission denied" "SELECT count(*) FROM public.public_candles('DCND','1d',1);"
 # Clean up: the direct trades carry no orders, ledger rows or positions.
 su "SET session_replication_role = replica; DELETE FROM public.trades WHERE symbol='DCND'; SET session_replication_role = origin;" >/dev/null
 check "candle fixtures removed" "$(su "SELECT count(*) FROM public.trades WHERE symbol='DCND';")" "0"

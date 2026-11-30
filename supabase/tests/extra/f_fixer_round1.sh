@@ -17,7 +17,7 @@
 section "fixer: setup"
 # d_lifecycle.sh re-applies older migrations that redefine
 # product_submissions_guard and set_instrument_published: re-apply ours.
-for mig in fixer_security_hardening fixer_market_rules fixer_access_request_siblings fixer_execute_allowlist; do
+for mig in fixer_security_hardening fixer_market_rules fixer_access_request_siblings fixer_execute_allowlist private_lockdown_anon; do
   f=$(ls "$REPO"/supabase/migrations/*_"$mig".sql 2>/dev/null | head -1)
   if [ -n "$f" ] && out=$("${PSQL[@]}" -1 -f "$f" 2>&1 >/dev/null); then ok "$mig migration re-applies on the suite's live state"
   else bad "$mig migration re-applies on the suite's live state" "${f:-*_$mig.sql not found} ${out:-}"; fi
@@ -102,7 +102,7 @@ q service "SELECT public.issue_units('$X_ADMIN', '$X_SELL', 'XTIC', 100, 0.05, '
 check "a 0.05 reference lets a trade print at 0.04" "$(mo "$X_SELL" XTIC sell limit 10 0.04 | cut -d'|' -f4)|$(mo "$X_BUY" XTIC buy limit 10 0.04 | cut -d'|' -f2,4)" "open|10|filled"
 su "UPDATE public.trades SET created_at = now() - interval '2 days' WHERE symbol='XTIC';" >/dev/null
 expect_eq "the previous close 0.04 anchors the band" service "0.04" "SELECT public.band_reference_price('XTIC');"
-expect_eq "the band keeps a tick each side: 0.03 .. 0.05" anon "0.03|0.05" "SELECT band_low || '|' || band_high FROM public.public_instrument('xtic');"
+expect_eq "the band keeps a tick each side: 0.03 .. 0.05" "$X_NOROLE" "0.03|0.05" "SELECT band_low || '|' || band_high FROM public.public_instrument('xtic');"
 check "buy at 0.05 accepted (above the close)" "$(mo "$X_BUY" XTIC buy limit 1 0.05 | cut -d'|' -f4)" "open"
 check "sell at 0.03 accepted (below the close)" "$(mo "$X_SELL" XTIC sell limit 1 0.03 | cut -d'|' -f2,4)" "1|filled"
 expect_err "0.06 is outside the band" service "PRICE_OUT_OF_BAND" "SELECT * FROM public.match_order('$X_BUY','XTIC','brand','buy','limit',1,0.06);"

@@ -4,6 +4,7 @@
  * Gateway (Responses API, raw HTTP). Server-only.
  */
 import { loadPublicInstrument, loadRecentTrades, loadShariahRulings } from "@/lib/market/public-market.server";
+import type { MarketClient } from "@/lib/market/market-client.server";
 import { isDisclosedSubmission, selectOfferingDocuments } from "./offering-documents";
 
 export type AssistantFile = { filename: string; dataUrl: string };
@@ -17,13 +18,15 @@ function toBase64(buf: ArrayBuffer): string {
 export const ASSISTANT_MODEL = "openai/gpt-6-astra";
 const GATEWAY = "https://ai.gateway.lovable.dev/v1/responses";
 
-export async function buildInstrumentContext(slug: string): Promise<{ symbol: string; context: string; files: AssistantFile[] } | null> {
-  const found = await loadPublicInstrument(slug);
+export async function buildInstrumentContext(slug: string, market: MarketClient): Promise<{ symbol: string; context: string; files: AssistantFile[] } | null> {
+  // Market reads run as the signed-in caller: /api/instrument-assistant
+  // verifies the token and passes the user-scoped client (private lockdown).
+  const found = await loadPublicInstrument(slug, market);
   if (!found) return null;
   const i = found.instrument;
   const [trades, rulings] = await Promise.all([
-    loadRecentTrades(i.symbol, 30).catch(() => []),
-    loadShariahRulings().catch(() => []),
+    loadRecentTrades(i.symbol, 30, market).catch(() => []),
+    loadShariahRulings(market).catch(() => []),
   ]);
   const ruling = rulings.find((r) => r.symbol === i.symbol);
 

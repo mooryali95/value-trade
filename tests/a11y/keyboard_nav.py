@@ -18,6 +18,7 @@ from playwright.async_api import async_playwright
 
 sys.path.insert(0, str(Path(__file__).parent))
 from pages import BASE_URL, launch_options  # noqa: E402
+from session import restore_session, session_available  # noqa: E402
 
 FAILURES: list[str] = []
 
@@ -54,7 +55,9 @@ async def test_skip_link(page, base):
 
 
 async def test_tab_order_reversible(page, base):
-    await page.goto(base + "/market", wait_until="domcontentloaded")
+    # /market is members-only since the private lockdown; this runs anonymously,
+    # so use the public AppShell reference page instead.
+    await page.goto(base + "/docs/a11y", wait_until="domcontentloaded")
     await page.wait_for_load_state("networkidle")
     await page.wait_for_timeout(600)
     forward = await tab_sequence(page, 6)
@@ -63,7 +66,7 @@ async def test_tab_order_reversible(page, base):
     labels_b = [x and x["label"] for x in backward]
     check(
         labels_b == list(reversed(labels_f[:-1])),
-        "market: Shift+Tab reverses the focus order",
+        "docs/a11y: Shift+Tab reverses the focus order",
         f"{labels_f} vs {labels_b}",
     )
 
@@ -115,7 +118,8 @@ QUICK_SEARCH_LABELS = ("Quick search", "بحث سريع")
 
 async def test_dialog_focus(page, base):
     """App shell quick search: Enter opens the dialog, focus is trapped, Escape restores focus."""
-    await page.goto(base + "/market", wait_until="domcontentloaded")
+    # Anonymous run: /docs/a11y is public and renders the AppShell quick search.
+    await page.goto(base + "/docs/a11y", wait_until="domcontentloaded")
     await page.wait_for_load_state("networkidle")
     await page.wait_for_timeout(600)
 
@@ -126,7 +130,7 @@ async def test_dialog_focus(page, base):
             trigger = loc.first
             break
     if trigger is None:
-        check(False, "market: the quick search trigger is keyboard reachable")
+        check(False, "docs/a11y: the quick search trigger is keyboard reachable")
         return
 
     # The trigger only works once React has hydrated; a dev-server cold start
@@ -164,8 +168,22 @@ async def test_dialog_focus(page, base):
     check(bool(after) and after["tag"] == "button", "dialog: focus restored to a control", str(after))
 
 
+async def test_private_gate_redirect(page, base):
+    """Private lockdown: anonymous visitors on the market surface land on /auth
+    (replaces the anonymous not-listed check; that state is audited signed in by axe)."""
+    for path in ("/trade/A11YNONE", "/market/a11y-unlisted-instrument"):
+        await page.goto(base + path, wait_until="domcontentloaded")
+        try:
+            await page.wait_for_url("**/auth**", timeout=15000)
+            ok = True
+        except Exception:
+            ok = False
+        check(ok, f"{path}: anonymous visitor is redirected to /auth", page.url)
+
+
 async def test_unlisted_instrument_state(page, base):
-    """An unknown symbol renders the designed not-listed state with keyboard-reachable exits."""
+    """An unknown symbol renders the designed not-listed state with keyboard-reachable exits.
+    Needs a signed-in session since the private lockdown; not run anonymously."""
     for path in ("/trade/A11YNONE", "/market/a11y-unlisted-instrument"):
         await page.goto(base + path, wait_until="domcontentloaded")
         await page.wait_for_load_state("networkidle")
@@ -318,7 +336,7 @@ async def main():
             test_no_focus_traps_outside_dialogs,
             test_form_reachable,
             test_dialog_focus,
-            test_unlisted_instrument_state,
+            test_private_gate_redirect,
             test_table_keyboard_navigation,
             test_dialog_escape_restores_focus,
             test_alert_dialog_escape_cancels,
@@ -328,6 +346,21 @@ async def main():
                 await test(page, base)
             except Exception as exc:  # noqa: BLE001
                 check(False, f"{test.__name__} raised", repr(exc))
+        await context.close()
+
+        # Signed-in checks run in their own context, with the session restored
+        # before navigating to the members-only market surface.
+        if session_available():
+            authed_ctx = await browser.new_context(viewport={"width": 1280, "height": 1800})
+            authed_page = await authed_ctx.new_page()
+            if await restore_session(authed_ctx, authed_page, base):
+                try:
+                    await test_unlisted_instrument_state(authed_page, base)
+                except Exception as exc:  # noqa: BLE001
+                    check(False, "test_unlisted_instrument_state raised", repr(exc))
+            await authed_ctx.close()
+        else:
+            print("! No Supabase session available — signed-in keyboard checks skipped.")
         await browser.close()
 
     print(f"\n{len(FAILURES)} failure(s)")
