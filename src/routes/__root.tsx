@@ -205,8 +205,9 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <AppModeProvider>
         <ConfirmProvider>
-          <PrivateModeGate />
-          <Outlet />
+          <PrivateModeGate>
+            <Outlet />
+          </PrivateModeGate>
           <CookieConsent />
           <Toaster />
         </ConfirmProvider>
@@ -216,14 +217,15 @@ function RootComponent() {
 }
 
 /**
- * Private mode (VITE_PRIVATE_MODE, default OFF): sends anonymous visitors on
- * the public market routes to /auth once the browser session is known —
- * after hydration, like the `_authenticated` layout, so SSR markup never
- * mismatches. Renders nothing.
+ * Private mode (always on: the platform is internal-only). On the market
+ * routes it sends anonymous visitors to /auth once the browser session is
+ * known — after hydration, like the `_authenticated` layout, so SSR markup
+ * never mismatches. Until the session is known (and while redirecting) the
+ * page is replaced by a neutral, static skeleton: no figures, no motion.
  */
-function PrivateModeGate() {
+function PrivateModeGate({ children }: { children: ReactNode }) {
   const enabled = isPrivateMode();
-  // null until the browser session is known; never read when disabled.
+  // null until the browser session is known.
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   useEffect(() => {
     if (!enabled) return;
@@ -247,5 +249,23 @@ function PrivateModeGate() {
     if (decision !== "redirect") return;
     void navigate({ to: "/auth", search: { redirect: href }, replace: true });
   }, [decision, href, navigate]);
-  return null;
+  if (decision === "allow") return <>{children}</>;
+  return <PrivateGateSkeleton />;
+}
+
+/** Neutral placeholder while the session is checked: static, no data. */
+function PrivateGateSkeleton() {
+  const { t } = useI18n();
+  return (
+    <main className="mx-auto w-full max-w-6xl px-4 py-10" aria-busy="true">
+      <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {t("pl_pageLoading")}
+      </p>
+      <div aria-hidden className="space-y-4">
+        <div className="h-7 w-1/3 rounded bg-[color:var(--stone)]" />
+        <div className="h-4 w-2/3 rounded bg-[color:var(--stone)]" />
+        <div className="h-64 w-full rounded-xl bg-[color:var(--stone)]" />
+      </div>
+    </main>
+  );
 }

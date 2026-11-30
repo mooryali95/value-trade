@@ -4,15 +4,16 @@
  * the market links are hidden from them, the sitemap shrinks to the landing
  * page plus legal pages, and every response carries noindex.
  *
- * Env-driven and DEFAULT OFF: set `VITE_PRIVATE_MODE=true` at build time
- * (see docs/internal-ipo/pilot-owner-actions.md). `VITE_` makes the value
- * available to both the server render and the browser bundle, so nav and
- * redirects agree on both sides.
+ * UNCONDITIONAL since roadmap-v2 Phase 1: the platform is internal-only, so
+ * isPrivateMode() always returns true and no env value can switch it off.
+ * parsePrivateMode is kept for tooling that still reads VITE_PRIVATE_MODE.
  *
  * Limitation: the session lives in the browser, so the redirect runs after
- * hydration (same pattern as the `_authenticated` layout). Public market
- * reads (`brands`, `public_*`) stay anon-readable at the database until
- * their authenticated replacements ship (roadmap-v2 Phase 1).
+ * hydration (same pattern as the `_authenticated` layout). Independently of
+ * this flag, market reads now run as the signed-in user
+ * (src/lib/market/market-client.server.ts) and anonymous callers get
+ * AUTH_REQUIRED (a sign-in prompt); 20261015090000_private_lockdown_anon.sql
+ * then removes every anon grant at the database (roadmap-v2 Phase 1).
  */
 
 const TRUTHY = new Set(["1", "true", "on", "yes"]);
@@ -24,20 +25,9 @@ export function parsePrivateMode(raw: unknown): boolean {
   return TRUTHY.has(raw.trim().toLowerCase());
 }
 
-function readEnv(): unknown {
-  try {
-    const v = (import.meta as { env?: Record<string, unknown> }).env?.["VITE_PRIVATE_MODE"];
-    if (v !== undefined) return v;
-  } catch {
-    /* no import.meta.env */
-  }
-  if (typeof process !== "undefined" && process.env) return process.env["VITE_PRIVATE_MODE"];
-  return undefined;
-}
-
-/** True when private mode is switched on for this build/deployment. */
+/** Always true: the platform is internal-only (roadmap-v2 Phase 1). */
 export function isPrivateMode(): boolean {
-  return parsePrivateMode(readEnv());
+  return true;
 }
 
 /** Exact public paths gated by private mode. */
@@ -108,4 +98,35 @@ export function sitemapStaticPaths(enabled: boolean): string[] {
 /** robots meta / X-Robots-Tag value when private, else null. */
 export function privateRobotsValue(enabled: boolean): string | null {
   return enabled ? "noindex, nofollow" : null;
+}
+
+/** Paths crawlers must not visit: gated market surface plus signed-in areas. */
+export const ROBOTS_DISALLOW = [
+  "/admin",
+  "/api/",
+  "/auth",
+  "/company/",
+  "/dashboard",
+  "/docs",
+  "/invite/",
+  "/join",
+  "/lovable/",
+  "/market",
+  "/portfolio",
+  "/shariah",
+  "/trade/",
+  "/unsubscribe",
+] as const;
+
+/** robots.txt body: landing + legal stay crawlable, everything gated is disallowed. */
+export function robotsTxtBody(origin: string): string {
+  return [
+    "User-agent: *",
+    "Allow: /$",
+    "Allow: /legal/",
+    ...ROBOTS_DISALLOW.map((p) => `Disallow: ${p}`),
+    "",
+    `Sitemap: ${origin}/sitemap.xml`,
+    "",
+  ].join("\n");
 }

@@ -47,4 +47,50 @@ test.describe("access control", () => {
     await page.waitForURL((u) => u.pathname === "/portfolio");
     await expect(page.getByRole("heading", { name: t("portfolio"), level: 1 })).toBeVisible();
   });
+
+  test("private lockdown: an anonymous visitor to /market is sent to /auth without market data", async ({ page }) => {
+    await open(page, "/market");
+    // PrivateModeGate redirects anonymous visitors once the session is known.
+    await page.waitForURL((u) => u.pathname === "/auth");
+    expect(new URL(page.url()).searchParams.get("redirect")).toMatch(/^\/market/);
+    await expect(page.getByText(t("e2_marketDataUnavailableTitle"))).toHaveCount(0);
+  });
+
+  test("private lockdown: the anonymous landing renders its heading with no market figures or errors", async ({ page }) => {
+    await open(page, "/");
+    await expect(page).toHaveURL((u) => u.pathname === "/");
+    await expect(page.getByRole("heading", { name: t("heroHeadline"), level: 1 })).toBeVisible();
+    await expect(page.getByText(t("e2_marketDataUnavailableTitle"))).toHaveCount(0);
+    // No seeded instrument (symbol or name) leaks onto the visitor landing.
+    await expect(page.getByText("SMPA")).toHaveCount(0);
+    await expect(page.getByText("علامة تجريبية ١")).toHaveCount(0);
+  });
+
+  test("private lockdown: legal, request-access and auth pages stay reachable anonymously", async ({ page }) => {
+    for (const path of ["/legal/terms", "/legal/privacy", "/request-access", "/auth"]) {
+      const res = await page.goto(path, { waitUntil: "domcontentloaded" });
+      expect(res?.status(), path).toBeLessThan(400);
+      await expect(page, path).toHaveURL((u) => u.pathname === path);
+    }
+    await expect(page.getByRole("heading", { name: t("signinCta") })).toBeVisible();
+  });
+
+  test("private lockdown: the sitemap lists no market pages", async ({ request }) => {
+    const res = await request.get("/sitemap.xml");
+    expect(res.ok()).toBe(true);
+    const body = await res.text();
+    expect(body).toContain("<urlset");
+    expect(body).not.toMatch(/\/market|\/trade\//);
+  });
+
+  test("private lockdown: a signed-in hard load of an instrument deep link shows the instrument", async ({ page }) => {
+    await signIn(page, "admin@preview.local", "Preview123!");
+    for (const path of ["/market/sample-brand-1", "/trade/sample-brand-1"]) {
+      // Hard navigation: the server renders the pending state, the client loads with the session.
+      await open(page, path);
+      await expect(page, path).toHaveURL((u) => u.pathname === path);
+      await expect(page.getByText("علامة تجريبية ١").first(), path).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByText(t("e2_marketDataUnavailableTitle"))).toHaveCount(0);
+    }
+  });
 });

@@ -19,7 +19,7 @@ section "M money: setup"
 # *_cash_opening_balance.sql redefines post_cash_movement). Re-apply the
 # phase 3 money migrations first: this checks that they are re-runnable on a
 # live, drifted database and restores their definitions for the checks below.
-for mig in exact_cost_basis engine_money_fixes reference_price_rules portfolio_valuation money_execute_allowlist; do
+for mig in exact_cost_basis engine_money_fixes reference_price_rules portfolio_valuation money_execute_allowlist private_lockdown_anon; do
   f=$(ls "$REPO"/supabase/migrations/*_"$mig".sql 2>/dev/null | head -1)
   if [ -n "$f" ] && out=$("${PSQL[@]}" -1 -f "$f" 2>&1 >/dev/null); then ok "$mig migration re-applies on the suite's live state"
   else bad "$mig migration re-applies on the suite's live state" "${f:-*_$mig.sql not found} ${out:-}"; fi

@@ -29,6 +29,7 @@ import { getPublicInstrument, type PublicInstrumentDetail } from "@/lib/market/p
 import {
   ChangeText,
   InstrumentLoadError,
+  loadSignedInOrPending,
   MarketDataError,
   Monogram,
   ShariahPill,
@@ -36,7 +37,7 @@ import {
   markOf,
   useMarketOverview,
 } from "@/components/market-data";
-import { ChartPanel, OrderBookPanel, RecentTradesPanel, useLiveInstrument } from "@/components/market-panels";
+import { ChartPanel, OrderBookPanel, PendingDetail, RecentTradesPanel, useLiveInstrument } from "@/components/market-panels";
 import { toast } from "sonner";
 
 /** The engine's maximum value of one order (match_order c_max_notional). */
@@ -49,29 +50,36 @@ const MAX_ORDER_VALUE = 5_000_000;
  * symbol is a 404; a database failure is an error state.
  */
 export const Route = createFileRoute("/trade/$symbol")({
+  // Private lockdown: market data is read as the signed-in user, whose session
+  // lives in the browser. The server render returns { instrument: null,
+  // pending: true } and never 404s; the browser fetches once the session is
+  // known, and "not found" follows only a signed-in empty read.
   loader: async ({ params }) => {
-    const instrument = await getPublicInstrument({ data: { slug: params.symbol } });
-    if (!instrument) throw notFound();
-    return { instrument };
+    const r = await loadSignedInOrPending(() => getPublicInstrument({ data: { slug: params.symbol } }));
+    if (!r.pending && !r.data) throw notFound();
+    return { instrument: r.data, pending: r.pending };
   },
-  head: ({ loaderData }) => ({
+  head: ({ loaderData }) => {
+    const i = loaderData?.instrument ?? null;
+    return {
     meta: [
-      { title: loaderData ? `${loaderData.instrument.symbol} · تداول — وحدة القيمة` : "تداول — وحدة القيمة" },
+      { title: i ? `${i.symbol} · تداول — وحدة القيمة` : "تداول — وحدة القيمة" },
       {
         name: "description",
-        content: loaderData
-          ? `تداول ${loaderData.instrument.nameAr} على وحدة القيمة. · Trade ${loaderData.instrument.nameEn} on Value Unit.`
+        content: i
+          ? `تداول ${i.nameAr} على وحدة القيمة. · Trade ${i.nameEn} on Value Unit.`
           : "التداول على وحدة القيمة. · Trading on Value Unit.",
       },
       {
         property: "og:title",
-        content: loaderData ? `Trade ${loaderData.instrument.symbol} — Value Unit` : "Trade — Value Unit",
+        content: i ? `Trade ${i.symbol} — Value Unit` : "Trade — Value Unit",
       },
       { property: "og:description", content: "Order book, executed trades and order entry on Value Unit." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
-  }),
+    };
+  },
   errorComponent: ({ error, reset }) => (
     <AppShell><div className="py-16"><InstrumentLoadError error={error} reset={reset} /></div></AppShell>
   ),
@@ -80,9 +88,16 @@ export const Route = createFileRoute("/trade/$symbol")({
 });
 
 function TradeRoute() {
-  const { instrument } = Route.useLoaderData();
+  const { instrument, pending } = Route.useLoaderData();
+  const { symbol } = Route.useParams();
+  const fetchInstrument = useServerFn(getPublicInstrument);
   // Keyed by symbol so switching instruments resets the order form.
-  return <TradePage key={instrument.symbol} initial={instrument} />;
+  if (instrument && !pending) return <TradePage key={instrument.symbol} initial={instrument} />;
+  return (
+    <PendingDetail queryKey={["public-instrument", symbol]} fetch={() => fetchInstrument({ data: { slug: symbol } })}>
+      {(i) => <TradePage key={i.symbol} initial={i} />}
+    </PendingDetail>
+  );
 }
 
 function TradePage({ initial }: { initial: PublicInstrumentDetail }) {

@@ -133,7 +133,8 @@ function Index() {
       </AppShell>
     );
   }
-  return <Landing market={market} />;
+  // Internal-only platform: the visitor landing shows no market figures.
+  return <Landing />;
 }
 
 /* ------------------------------------------------------------------------ */
@@ -168,10 +169,8 @@ function SectionHeading({ id, title, sub }: { id: string; title: string; sub?: s
 /* Visitor landing                                                           */
 /* ------------------------------------------------------------------------ */
 
-function Landing({ market }: { market: MarketQuery }) {
+function Landing() {
   const { t } = useI18n();
-  const instruments = market.data?.instruments ?? [];
-  const hasListings = (market.data?.summary.listedCount ?? 0) > 0;
 
   return (
     <AppShell>
@@ -202,34 +201,23 @@ function Landing({ market }: { market: MarketQuery }) {
             <h1 className="font-display text-4xl font-bold leading-tight text-ink md:text-5xl">{t("heroHeadline")}</h1>
             <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-ink-soft md:text-lg">{t("heroSub")}</p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-              <Link to="/market" className={btnPrimary}>
-                {t("ctaPrimary")}
-                <Arrow className="transition group-hover:-translate-x-0.5 ltr:group-hover:translate-x-0.5" />
-              </Link>
-              <Link to="/request-access" search={{ kind: "invest" }} className={btnSecondary}>
+              <Link to="/request-access" search={{ kind: "invest" }} className={btnPrimary}>
                 <UserPlus size={17} weight="duotone" aria-hidden />
                 {t("u_ctaInvestor")}
+                <Arrow className="transition group-hover:-translate-x-0.5 ltr:group-hover:translate-x-0.5" />
               </Link>
             </div>
-            <p className="mt-3 max-w-xl text-caption text-ink-soft">{t("ux_browseAccess")}</p>
+            <p className="mt-3 max-w-xl text-caption text-ink-soft">{t("pl_landingAccess")}</p>
             <div className="mt-3">
               <Link to="/auth" className={btnGhost}>
                 <SignIn size={16} weight="bold" aria-hidden />
                 {t("u_memberSignIn")}
               </Link>
             </div>
-
-            <MarketSummaryStrip loading={market.isLoading} summary={market.data?.summary ?? null} />
           </MotionReveal>
 
           <MotionReveal className="min-w-0">
-          <MarketBoard
-            loading={market.isLoading}
-            failed={!market.data && !market.isLoading}
-            error={market.error}
-            onRetry={() => market.refetch()}
-            instruments={instruments}
-          />
+            <MembersOnlyPanel />
           </MotionReveal>
         </div>
       </section>
@@ -310,10 +298,6 @@ function Landing({ market }: { market: MarketQuery }) {
             <SectionHeading id="shariah-review" title={t("u_shTitle")} sub={t("u_shSub")} />
             <p className="mt-4 text-xs leading-relaxed text-muted-foreground">{t("e2_shariahNote")}</p>
             <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1">
-              <Link to="/shariah" className={btnGhost}>
-                {t("u_shLink")}
-                <Arrow />
-              </Link>
               <Link to="/legal/shariah-disclosures" className={btnGhost}>
                 {t("legalShariahDisclosures")}
               </Link>
@@ -337,9 +321,6 @@ function Landing({ market }: { market: MarketQuery }) {
           </ul>
         </div>
       </section>
-
-      {/* MARKET MOVERS: only instruments with a real 24h change */}
-      {hasListings && <Movers instruments={instruments} />}
 
       {/* PRINCIPLES */}
       <DotDivider className="mt-16" />
@@ -510,6 +491,25 @@ function Feature({ icon, title, desc }: { icon: ReactNode; title: string; desc: 
       </div>
       <h3 className="text-[15px] font-semibold text-ink">{title}</h3>
       <p className="mt-1.5 text-[13px] leading-relaxed text-ink-soft">{desc}</p>
+    </div>
+  );
+}
+
+/** Visitor-side stand-in for the board: no figures, no public browsing. */
+function MembersOnlyPanel() {
+  const { t } = useI18n();
+  return (
+    <div className="rounded-xl border border-border/70 bg-card p-6 shadow-card">
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--gold)]/40 px-3 py-1 text-xs font-medium text-[var(--gold-ink)]">
+        <ShieldCheck size={14} weight="duotone" aria-hidden />
+        {t("pl_membersOnlyBadge")}
+      </span>
+      <h2 className="mt-4 text-lg font-bold text-ink">{t("pl_landingPanelTitle")}</h2>
+      <p className="mt-2 text-sm leading-relaxed text-ink-soft">{t("pl_landingPanelBody")}</p>
+      <Link to="/auth" className={`${btnSecondary} mt-5`}>
+        <SignIn size={16} weight="bold" aria-hidden />
+        {t("u_memberSignIn")}
+      </Link>
     </div>
   );
 }
@@ -928,8 +928,8 @@ function LiveMarket({ market }: { market: MarketQuery }) {
       )}
       <div className="mt-4">
         <MarketBoard
-          loading={market.isLoading}
-          failed={!market.data && !market.isLoading}
+          loading={market.isPending}
+          failed={!market.data && !market.isPending}
           error={market.error}
           onRetry={() => market.refetch()}
           instruments={instruments}

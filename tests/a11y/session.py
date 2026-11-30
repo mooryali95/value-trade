@@ -22,3 +22,14 @@ async def restore_session(context, page, base_url):
         )
         return True
     return False
+
+
+def session_available() -> bool:
+    """True when the environment carries a session to restore."""
+    return bool(
+        os.environ.get("LOVABLE_BROWSER_SUPABASE_COOKIES_JSON")
+        or (
+            os.environ.get("LOVABLE_BROWSER_SUPABASE_STORAGE_KEY")
+            and os.environ.get("LOVABLE_BROWSER_SUPABASE_SESSION_JSON")
+        )
+    )

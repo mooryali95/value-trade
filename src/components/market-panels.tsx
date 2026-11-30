@@ -5,7 +5,10 @@ import { useI18n } from "@/lib/i18n";
 import { CandlestickChart } from "@/components/candlestick-chart";
 import { LuxurySkeleton, LuxurySkeletonBlock } from "@/components/luxury-skeleton";
 import { Num } from "@/components/num";
+import { AppShell } from "@/components/app-shell";
+import { NotFoundBlock } from "@/components/not-found-block";
 import {
+  InstrumentLoadError,
   MarketDataError,
   formatDateTime,
   MARKET_TIME_ZONE,
@@ -20,6 +23,7 @@ import {
   type PublicInstrumentDetail,
 } from "@/lib/market/public-market.functions";
 import { getBook } from "@/lib/trading/book.functions";
+import { useSignedIn } from "@/hooks/use-signed-in";
 
 /**
  * Market data panels shared by the instrument page and the trade desk. Each
@@ -27,10 +31,74 @@ import { getBook } from "@/lib/trading/book.functions";
  * explicit loading, empty or error state; none of them substitutes data.
  */
 
+/**
+ * Route data that is read as the signed-in user. The server render (and an
+ * anonymous browser) only ever has `pending`; once the session is known the
+ * browser fetches the record here. "Not found" is shown only after a
+ * signed-in read came back empty, never for a visitor or on the server.
+ */
+export type PendingLoad<T> = { data: T | null; pending: boolean };
+
+export function PendingDetail<T>({
+  queryKey,
+  fetch,
+  notFoundKind = "symbol",
+  children,
+}: {
+  queryKey: readonly unknown[];
+  fetch: () => Promise<T | null>;
+  notFoundKind?: "symbol" | "company";
+  children: (data: T) => ReactNode;
+}) {
+  const signedIn = useSignedIn();
+  const q = useQuery({
+    queryKey: [...queryKey, "pending-detail"],
+    queryFn: fetch,
+    enabled: signedIn === true,
+    retry: false,
+  });
+  if (signedIn === true && q.isSuccess) {
+    if (q.data == null) return <NotFoundBlock kind={notFoundKind} />;
+    return <>{children(q.data)}</>;
+  }
+  if (signedIn === true && q.isError) {
+    return (
+      <AppShell>
+        <div className="py-16">
+          <InstrumentLoadError error={q.error} reset={() => void q.refetch()} />
+        </div>
+      </AppShell>
+    );
+  }
+  // Session unknown, anonymous (the root gate redirects) or still loading:
+  // a neutral, static skeleton with no figures.
+  return <PendingSkeleton />;
+}
+
+function PendingSkeleton() {
+  const { t } = useI18n();
+  return (
+    <AppShell>
+      <div className="py-10" aria-busy="true">
+        <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+          {t("pl_pageLoading")}
+        </p>
+        <div aria-hidden className="space-y-4">
+          <div className="h-7 w-1/3 rounded bg-[color:var(--stone)]" />
+          <div className="h-4 w-2/3 rounded bg-[color:var(--stone)]" />
+          <div className="h-72 w-full rounded-xl bg-[color:var(--stone)]" />
+        </div>
+      </div>
+    </AppShell>
+  );
+}
+
 /** The instrument, kept fresh after the route loader's first read. */
 export function useLiveInstrument(initial: PublicInstrumentDetail) {
   const fn = useServerFn(getPublicInstrument);
+  const signedIn = useSignedIn();
   const q = useQuery({
+    enabled: signedIn === true,
     queryKey: ["public-instrument", initial.symbol],
     queryFn: () => fn({ data: { slug: initial.symbol } }),
     initialData: initial,
@@ -78,7 +146,9 @@ export function ChartPanel({ symbol, height = 440, actions }: { symbol: string; 
   const { t } = useI18n();
   const [interval, setChartInterval] = useState<CandleInterval>("1d");
   const fn = useServerFn(getCandles);
+  const signedIn = useSignedIn();
   const q = useQuery({
+    enabled: signedIn === true,
     queryKey: ["candles", symbol, interval],
     queryFn: () => fn({ data: { symbol, interval, limit: 200 } }),
     staleTime: 30_000,
@@ -94,7 +164,7 @@ export function ChartPanel({ symbol, height = 440, actions }: { symbol: string; 
         </div>
       }
     >
-      {q.isLoading ? (
+      {q.isPending ? (
         <div style={{ height: Math.min(height, 360) }}>
           <LuxurySkeletonBlock className="h-full w-full" />
         </div>
@@ -127,7 +197,9 @@ function formatTapeDateTime(iso: string): string {
 export function RecentTradesPanel({ symbol, limit = 20, className }: { symbol: string; limit?: number; className?: string }) {
   const { t, lang } = useI18n();
   const fn = useServerFn(getRecentTrades);
+  const signedIn = useSignedIn();
   const q = useQuery({
+    enabled: signedIn === true,
     queryKey: ["recent-trades", symbol, limit],
     queryFn: () => fn({ data: { symbol, limit } }),
     staleTime: 10_000,
@@ -137,7 +209,7 @@ export function RecentTradesPanel({ symbol, limit = 20, className }: { symbol: s
   const now = new Date();
   return (
     <Panel title={t("recentTrades")} className={className}>
-      {q.isLoading ? (
+      {q.isPending ? (
         <LuxurySkeleton lines={5} />
       ) : q.isError ? (
         <MarketDataError error={q.error} onRetry={() => q.refetch()} />
@@ -186,7 +258,9 @@ export function OrderBookPanel({
 }) {
   const { t } = useI18n();
   const fn = useServerFn(getBook);
+  const signedIn = useSignedIn();
   const q = useQuery({
+    enabled: signedIn === true,
     queryKey: ["book", symbol],
     queryFn: () => fn({ data: { symbol } }),
     refetchInterval: 10_000,
@@ -211,7 +285,7 @@ export function OrderBookPanel({
   );
   return (
     <Panel title={t("orderBook")} className={className}>
-      {q.isLoading ? (
+      {q.isPending ? (
         <LuxurySkeleton lines={8} />
       ) : q.isError ? (
         <MarketDataError error={q.error} onRetry={() => q.refetch()} />

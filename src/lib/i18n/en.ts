@@ -811,6 +811,9 @@ export const en: Record<Key, string> = {
   e2_listedOnMarket: "Listed on the market",
   e2_marketDataUnavailable: "Market data is temporarily unavailable. Please try again shortly.",
   e2_marketDataUnavailableTitle: "Market data unavailable",
+  p1_signInRequiredTitle: "Sign in to view market data",
+  p1_signInRequired: "The platform is for members only. Sign in to see listed instruments, prices and trades.",
+  p1_signInCta: "Sign in",
   e2_marketDescEmpty: "Instruments appear here once they are listed on the market.",
   e2_marketDescListed: "{n} listed instruments. Prices come from executed trades on the platform.",
   e2_noAsks: "No sell orders in the book.",
@@ -1483,6 +1486,11 @@ export const en: Record<Key, string> = {
   fl_auditKind_join: "Join a company",
   fl_auditKind_new_company: "New company",
   sim_fundsLabel: "Simulated funds",
+  pl_membersOnlyBadge: "Members only",
+  pl_landingAccess: "Market data, listings and trading are available to approved members only. Request access or sign in to continue.",
+  pl_landingPanelTitle: "A private, members-only market",
+  pl_landingPanelBody: "Listings, prices and the order book are shown only after you sign in with an approved account.",
+  pl_pageLoading: "Loading for your account…",
   sim_fundsBody: "All balances and amounts shown here are simulated for demonstration only and do not represent real or withdrawable money.",
 };
 export default en;

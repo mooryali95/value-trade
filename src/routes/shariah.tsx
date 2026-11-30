@@ -10,8 +10,10 @@ import { ErrorState } from "@/components/error-state";
 import { LuxurySkeletonBlock } from "@/components/luxury-skeleton";
 import { useI18n, pick, type Key } from "@/lib/i18n";
 import { useMyRoles } from "@/hooks/use-my-roles";
+import { useSignedIn } from "@/hooks/use-signed-in";
 import { SITE, canonicalUrl } from "@/lib/config/site";
 import { getPublicShariahRulings } from "@/lib/market/public-market.functions";
+import { SignInRequired, isAuthRequired } from "@/components/market-data";
 import { ShieldCheck, FileText, Scale, Ban, History, Search, BookOpen } from "lucide-react";
 
 export const Route = createFileRoute("/shariah")({
@@ -172,10 +174,14 @@ function ShariahPage() {
 function RulingsSection() {
   const { t, lang } = useI18n();
   const fetchRulings = useServerFn(getPublicShariahRulings);
+  // Read as the signed-in user: never fire on the server or for a visitor.
+  const signedIn = useSignedIn();
   const q = useQuery({
+    enabled: signedIn === true,
     queryKey: ["public-shariah-rulings"],
     queryFn: () => fetchRulings(),
     staleTime: 60_000,
+    retry: (count, e) => !isAuthRequired(e) && count < 3,
   });
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [term, setTerm] = useState("");
@@ -221,12 +227,14 @@ function RulingsSection() {
         <p className="mt-1 text-sm text-ink-soft">{t("shariahRulingsSub")}</p>
       </div>
 
-      {q.isLoading ? (
+      {q.isPending ? (
         <div className="space-y-2" aria-busy="true">
           {Array.from({ length: 4 }).map((_, i) => (
             <LuxurySkeletonBlock key={i} className="h-14 w-full" />
           ))}
         </div>
+      ) : q.isError && isAuthRequired(q.error) ? (
+        <SignInRequired />
       ) : q.isError ? (
         <ErrorState description={t("loadFailed")} reset={() => void q.refetch()} />
       ) : rows.length === 0 ? (

@@ -173,8 +173,10 @@ test("listing lifecycle: submission -> Shariah approval -> listing with first un
     await expect(row.getByRole("button", { name: t("e2_unpublish") })).toBeVisible();
   });
 
-  await test.step("a visitor finds it on /market with its reference price", async () => {
+  await test.step("a signed-in member finds it on /market with its reference price", async () => {
+    // Private lockdown: market data is for signed-in members only.
     const visitor = await newActor();
+    await signIn(visitor, SEEDED.reviewer.email, SEED_PASSWORD);
     await open(visitor, "/market");
     const link = visitor.getByRole("link").filter({ hasText: nameAr }).filter({ visible: true });
     await expect(link).toHaveCount(1);

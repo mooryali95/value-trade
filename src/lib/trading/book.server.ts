@@ -2,7 +2,9 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
 /**
- * Publishable-key client for public market-data reads. Opaque `sb_` keys are
+ * Publishable-key client, kept ONLY for token verification (auth.getClaims
+ * in src/routes/api/instrument-assistant.ts). Never use it for data reads:
+ * after the private lockdown anon reads nothing. Opaque `sb_` keys are
  * not JWTs, so the bearer header is stripped and only `apikey` is sent.
  */
 export function getPublicClient() {

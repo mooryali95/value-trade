@@ -35,7 +35,8 @@ MODES = {
 TARGETS = [
     ("a11y-docs", "/docs/a11y"),
     ("ui-states", "/docs/states"),
-    ("market-empty", "/market?q=zzzzzzzz"),
+    # market-empty dropped: /market is members-only (anonymous -> /auth).
+    ("auth", "/auth"),
     ("not-found", "/this-route-does-not-exist"),
 ]
 

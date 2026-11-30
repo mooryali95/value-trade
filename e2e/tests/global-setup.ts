@@ -10,12 +10,12 @@ const PUBLIC_ROUTES = [
   "/auth",
   "/auth/update-password",
   "/request-access",
+];
+// Signed-in pages, loaded with the seeded admin's session. The market routes
+// live here since the private lockdown: anonymous visitors are sent to /auth.
+const SIGNED_IN_ROUTES = [
   "/market",
   "/market/sample-brand-1",
-  "/trade/sample-brand-1",
-];
-// Client-only (signed-in) pages, loaded with the seeded admin's session.
-const SIGNED_IN_ROUTES = [
   "/portfolio",
   "/portfolio?tab=orders",
   "/access-requests",

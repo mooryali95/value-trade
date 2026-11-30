@@ -11,6 +11,7 @@ import { getPublicInstrument } from "@/lib/market/public-market.functions";
 import {
   ChangeText,
   InstrumentLoadError,
+  loadSignedInOrPending,
   ShariahPill,
   assetClassLabel,
   formatDateTime,
@@ -19,13 +20,26 @@ import {
   sectorLabel,
 } from "@/components/market-data";
 import { InstrumentAssistant } from "@/components/instrument-assistant";
-import { ChartPanel, OrderBookPanel, Panel, RecentTradesPanel, useLiveInstrument } from "@/components/market-panels";
+import { useServerFn } from "@tanstack/react-start";
+import type { PublicInstrumentDetail } from "@/lib/market/public-market.functions";
+import {
+  ChartPanel,
+  OrderBookPanel,
+  Panel,
+  PendingDetail,
+  RecentTradesPanel,
+  useLiveInstrument,
+} from "@/components/market-panels";
 
 export const Route = createFileRoute("/market_/$slug")({
+  // Private lockdown: market data is read as the signed-in user, whose session
+  // lives in the browser. The server render returns { instrument: null,
+  // pending: true } and never 404s; the browser fetches once the session is
+  // known, and "not found" follows only a signed-in empty read.
   loader: async ({ params }) => {
-    const instrument = await getPublicInstrument({ data: { slug: params.slug } });
-    if (!instrument) throw notFound();
-    return { instrument };
+    const r = await loadSignedInOrPending(() => getPublicInstrument({ data: { slug: params.slug } }));
+    if (!r.pending && !r.data) throw notFound();
+    return { instrument: r.data, pending: r.pending };
   },
   head: ({ loaderData }) => {
     const i = loaderData?.instrument;
@@ -52,7 +66,18 @@ export const Route = createFileRoute("/market_/$slug")({
 });
 
 function BrandDetail() {
-  const { instrument: initial } = Route.useLoaderData();
+  const { instrument, pending } = Route.useLoaderData();
+  const { slug } = Route.useParams();
+  const fetchInstrument = useServerFn(getPublicInstrument);
+  if (instrument && !pending) return <BrandDetailView initial={instrument} />;
+  return (
+    <PendingDetail queryKey={["public-instrument", slug]} fetch={() => fetchInstrument({ data: { slug } })}>
+      {(i) => <BrandDetailView initial={i} />}
+    </PendingDetail>
+  );
+}
+
+function BrandDetailView({ initial }: { initial: PublicInstrumentDetail }) {
   const brand = useLiveInstrument(initial);
   const { t, lang, dir } = useI18n();
   const name = instrumentName(brand, lang);

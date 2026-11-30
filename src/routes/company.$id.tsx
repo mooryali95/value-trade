@@ -6,10 +6,13 @@ import { AppShell } from "@/components/app-shell";
 import { PageHeader } from "@/components/page-header";
 import { useI18n, pick } from "@/lib/i18n";
 import { canonicalUrl } from "@/lib/config/site";
-import { getPublicCompanyProfile } from "@/lib/market/public-market.functions";
+import { getPublicCompanyProfile, type PublicCompanyProfile } from "@/lib/market/public-market.functions";
+import { useServerFn } from "@tanstack/react-start";
+import { PendingDetail } from "@/components/market-panels";
 import {
   ChangeText,
   InstrumentLoadError,
+  loadSignedInOrPending,
   Monogram,
   PriceText,
   ShariahPill,
@@ -21,12 +24,15 @@ import {
 } from "@/components/market-data";
 
 export const Route = createFileRoute("/company/$id")({
-  // Public profile of a company with at least one published instrument;
-  // anything else (unknown id, nothing listed) is a 404.
+  // Private lockdown: read as the signed-in user, whose session lives in the
+  // browser. The server render returns { profile: null, pending: true } and
+  // never 404s; the browser fetches once the session is known.
+  // Profile of a company with at least one published instrument; anything
+  // else (unknown id, nothing listed) is a 404 after a signed-in read.
   loader: async ({ params }) => {
-    const profile = await getPublicCompanyProfile({ data: { id: params.id } });
-    if (!profile) throw notFound();
-    return { profile };
+    const r = await loadSignedInOrPending(() => getPublicCompanyProfile({ data: { id: params.id } }));
+    if (!r.pending && !r.data) throw notFound();
+    return { profile: r.data, pending: r.pending };
   },
   head: ({ loaderData }) => {
     const p = loaderData?.profile;
@@ -56,7 +62,18 @@ export const Route = createFileRoute("/company/$id")({
 });
 
 function CompanyPage() {
-  const { profile } = Route.useLoaderData();
+  const { profile, pending } = Route.useLoaderData();
+  const { id } = Route.useParams();
+  const fetchProfile = useServerFn(getPublicCompanyProfile);
+  if (profile && !pending) return <CompanyView profile={profile} />;
+  return (
+    <PendingDetail queryKey={["public-company", id]} notFoundKind="company" fetch={() => fetchProfile({ data: { id } })}>
+      {(p) => <CompanyView profile={p} />}
+    </PendingDetail>
+  );
+}
+
+function CompanyView({ profile }: { profile: PublicCompanyProfile }) {
   const { t, lang } = useI18n();
   const name = pick(lang, profile.nameAr, profile.nameEn);
   const trades24h = profile.instruments.reduce((s, i) => s + i.trades24h, 0);

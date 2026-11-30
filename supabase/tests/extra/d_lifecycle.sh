@@ -23,7 +23,7 @@ section "D lifecycle: setup"
 # (20260925110000). Re-apply the phase 3 data migrations: they must be
 # re-runnable on a live database, and the checks below need their versions.
 # final_low_fixes redefines review_submission after submission_lifecycle.
-for mig in submission_lifecycle public_candles_cost integrity_report final_low_fixes; do
+for mig in submission_lifecycle public_candles_cost integrity_report final_low_fixes private_lockdown_anon; do
   f=$(ls "$REPO"/supabase/migrations/*_"$mig".sql 2>/dev/null | head -1)
   if [ -n "$f" ] && out=$("${PSQL[@]}" -1 -f "$f" 2>&1 >/dev/null); then ok "$mig migration re-applies on the suite's live state"
   else bad "$mig migration re-applies on the suite's live state" "${f:-*_$mig.sql not found} ${out:-}"; fi

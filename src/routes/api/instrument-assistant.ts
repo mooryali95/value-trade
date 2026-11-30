@@ -36,7 +36,10 @@ export const Route = createFileRoute("/api/instrument-assistant")({
         const apiKey = process.env.LOVABLE_API_KEY;
         if (!apiKey) return err(500, "NOT_CONFIGURED");
 
-        const ctx = await buildInstrumentContext(parsed.data.slug).catch(() => null);
+        const { getMarketClient } = await import("@/lib/market/market-client.server");
+        const market = await getMarketClient().catch(() => null);
+        if (!market) return err(401, "UNAUTHENTICATED");
+        const ctx = await buildInstrumentContext(parsed.data.slug, market).catch(() => null);
         if (!ctx) return err(404, "NOT_FOUND");
 
         try {

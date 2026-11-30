@@ -804,6 +804,9 @@ export const ar = {
   e2_listedOnMarket: "المدرجة في السوق",
   e2_marketDataUnavailable: "بيانات السوق غير متاحة مؤقتًا. يُرجى المحاولة بعد قليل.",
   e2_marketDataUnavailableTitle: "تعذّر تحميل بيانات السوق",
+  p1_signInRequiredTitle: "سجّل الدخول لعرض بيانات السوق",
+  p1_signInRequired: "المنصة متاحة للأعضاء فقط. سجّل الدخول لعرض الأدوات المدرجة والأسعار والصفقات.",
+  p1_signInCta: "تسجيل الدخول",
   e2_marketDescEmpty: "تظهر الأدوات هنا بمجرد إدراجها في السوق.",
   e2_marketDescListed: "الأدوات المدرجة: {n}. تأتي الأسعار من الصفقات المنفذة على المنصة.",
   e2_noAsks: "لا توجد أوامر بيع في الدفتر.",
@@ -1476,6 +1479,11 @@ export const ar = {
   fl_auditKind_join: "الانضمام إلى شركة",
   fl_auditKind_new_company: "شركة جديدة",
   sim_fundsLabel: "أموال تجريبية",
+  pl_membersOnlyBadge: "للأعضاء فقط",
+  pl_landingAccess: "بيانات السوق والإدراجات والتداول متاحة للأعضاء المعتمدين فقط. اطلب الانضمام أو سجّل الدخول للمتابعة.",
+  pl_landingPanelTitle: "سوق خاصة للأعضاء فقط",
+  pl_landingPanelBody: "تظهر الإدراجات والأسعار ودفتر الأوامر بعد تسجيل الدخول بحساب معتمد فقط.",
+  pl_pageLoading: "جارٍ التحميل لحسابك…",
   sim_fundsBody: "جميع الأرصدة والمبالغ المعروضة هنا محاكاة لأغراض العرض فقط، ولا تمثل أموالًا حقيقية أو قابلة للسحب.",
 } as const;
 
