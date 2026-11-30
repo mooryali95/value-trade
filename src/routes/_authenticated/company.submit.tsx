@@ -22,6 +22,9 @@ import { ASSET_CLASSES, ASSET_CLASS_LABEL, type AssetClass } from "@/lib/market/
 import { offeringFields } from "@/lib/submissions/offering-schema";
 import { SubmissionDocuments } from "@/components/submission-documents";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { getCompanyShariahSettings } from "@/lib/shariah/settings.functions";
+import { effectiveShariahRequired, shariahReviewToggleVisible, shariahUiVisible } from "@/lib/shariah/settings";
 
 const ASSET_LABEL: Record<AssetClass, Key> = ASSET_CLASS_LABEL;
 
@@ -66,6 +69,18 @@ function SubmitPage() {
     sector: "",
     prospectus_url: "",
   });
+  const settingsFn = useServerFn(getCompanyShariahSettings);
+  const shariahQ = useQuery({
+    queryKey: ["company-shariah-settings", form.companyId],
+    queryFn: () => settingsFn({ data: { companyId: form.companyId } }),
+    enabled: Boolean(form.companyId),
+    staleTime: 60_000,
+  });
+  // Until the settings load (or if they cannot be read) the wizard behaves as mandatory.
+  const shariahMode = shariahQ.data?.mode ?? "mandatory";
+  const [requestReview, setRequestReview] = useState<boolean | undefined>(undefined);
+  const showReviewToggle = shariahReviewToggleVisible(shariahMode);
+  const reviewRequested = effectiveShariahRequired(shariahMode, requestReview, shariahQ.data?.defaultRequired ?? true);
   const fields = offeringFields(form.asset_class);
   const detailsOk = form.asset_class === "brand" || fields.every((f) => !f.required || (details[f.key] ?? "").trim());
 
@@ -80,6 +95,7 @@ function SubmitPage() {
         sector: form.sector || undefined,
         prospectus_url: form.prospectus_url || undefined,
         offering_details: Object.fromEntries(Object.entries(details).filter(([k, v]) => v.trim() && fields.some((f) => f.key === k))),
+        ...(showReviewToggle ? { shariahReviewRequested: reviewRequested } : {}),
       },
     }),
     onSuccess: (row) => {
@@ -184,6 +200,34 @@ function SubmitPage() {
               ))}
             </select>
           </Field>
+          {showReviewToggle && (
+            <div className="flex items-start justify-between gap-3 rounded-lg border border-border/60 p-3">
+              <div className="min-w-0">
+                <label htmlFor="request-shariah-review" className="text-sm font-semibold text-ink">
+                  {t("sh_requestReview")}
+                </label>
+                <p id="request-shariah-review-hint" className="mt-1 text-caption text-ink-soft">
+                  {t("sh_requestReviewHint")}
+                </p>
+              </div>
+              <Switch
+                id="request-shariah-review"
+                aria-describedby="request-shariah-review-hint"
+                checked={reviewRequested}
+                onCheckedChange={(v) => setRequestReview(Boolean(v))}
+              />
+            </div>
+          )}
+          {!shariahUiVisible(shariahMode) && (
+            <p className="rounded-lg border border-dashed border-border p-3 text-caption text-ink-soft">
+              {t("sh_notScreenedSubmitNote")}
+            </p>
+          )}
+          {shariahQ.data?.pendingDbUpdate && (
+            <p role="note" className="rounded-lg border border-border/60 bg-secondary/20 p-3 text-caption text-ink-soft">
+              {t("inst_pendingDbUpdate")}
+            </p>
+          )}
           </>
           )}
 
@@ -246,13 +290,19 @@ function SubmitPage() {
                 <Row label={t("nameEn")} value={form.name_en || "—"} />
                 <Row label={t("sector")} value={sectorLabel(form.sector, t) || "—"} />
                 <Row label={t("prospectusUrl")} value={form.prospectus_url || "—"} />
+                <Row
+                  label={t("shariah")}
+                  value={!shariahUiVisible(shariahMode) || !reviewRequested ? t("sh_notScreened") : t("sh_reviewRequested")}
+                />
                 {fields.filter((f) => (details[f.key] ?? "").trim()).map((f) => (
                   <Row key={f.key} label={lang === "ar" ? f.ar : f.en} value={details[f.key]} />
                 ))}
               </dl>
               <div className="rounded-lg border border-border/60 p-3">
                 <div className="text-caption font-semibold text-ink">{t("wizardWillHappen")}</div>
-                <p className="mt-1 text-caption text-ink-soft">{t("wizardSubmitEffect")}</p>
+                <p className="mt-1 text-caption text-ink-soft">
+                  {!shariahUiVisible(shariahMode) || !reviewRequested ? t("sh_submitEffectNoReview") : t("wizardSubmitEffect")}
+                </p>
                 <p className="mt-2 text-caption text-ink-soft">{t("ux_documentsAfterSubmit")}</p>
               </div>
             </div>

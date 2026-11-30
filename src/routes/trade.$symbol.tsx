@@ -384,7 +384,7 @@ function TradePage({ initial }: { initial: PublicInstrumentDetail }) {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="truncate font-semibold text-foreground">{name}</span>
-                    <ShariahPill status={brand.shariahStatus} compact />
+                    <ShariahPill status={brand.shariahStatus} symbol={brand.symbol} compact />
                   </div>
                   <div className="text-[10px] uppercase text-muted-foreground">{brand.symbol}</div>
                 </div>
@@ -417,7 +417,7 @@ function TradePage({ initial }: { initial: PublicInstrumentDetail }) {
         <aside className="order-2 space-y-4 lg:order-none lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:self-start">
           {buyBlocked && (
             <div role="note" className="flex items-start gap-3 rounded-xl border border-[var(--bear)]/30 bg-[var(--bear)]/5 px-4 py-3">
-              <ShariahPill status={brand.shariahStatus} />
+              <ShariahPill status={brand.shariahStatus} symbol={brand.symbol} />
               <p className="min-w-0 flex-1 text-[12px] leading-relaxed text-ink-soft">
                 {t("fx3_buyBlockedNonHalal")}{" "}
                 <Link to="/shariah" className="font-semibold text-[var(--gold-ink)] underline-offset-4 hover:underline">

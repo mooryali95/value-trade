@@ -57,6 +57,10 @@ su_eq "no company member is missing from its institution" "0" \
 su_eq "no platform_admin is missing from the default institution as admin" "0" \
   "SELECT count(*) FROM public.user_roles ur WHERE ur.role='platform_admin' AND NOT EXISTS (SELECT 1 FROM public.institution_members im WHERE im.institution_id='$QDEF' AND im.user_id=ur.user_id AND im.role='admin');"
 Q_NEWADM=$(newuser q_newadmin@test.local)
+# 20261101090100 puts every new auth user in the default institution
+# (trg_auth_user_default_institution); these slice-1 checks start from a user
+# without memberships.
+su "DELETE FROM public.institution_members WHERE user_id='$Q_NEWADM';" >/dev/null
 su "INSERT INTO public.user_roles (user_id, role) VALUES ('$Q_NEWADM','trader');" >/dev/null
 su_eq "a non-admin role does not create an institution membership" "0" \
   "SELECT count(*) FROM public.institution_members WHERE user_id='$Q_NEWADM';"
@@ -68,6 +72,7 @@ su_eq "a new platform_admin role syncs to institution admin" "admin" \
 QI2=$(su "INSERT INTO public.institutions (slug, name_ar, name_en) VALUES ('q-inst2','مؤسسة٢','Inst 2') ON CONFLICT (slug) DO UPDATE SET name_en=EXCLUDED.name_en RETURNING id;" | head -1)
 su "INSERT INTO public.institution_shariah_settings (institution_id, mode) VALUES ('$QI2','mandatory') ON CONFLICT (institution_id) DO UPDATE SET mode='mandatory', trading_effect='block_buys';" >/dev/null
 Q_I2U=$(newuser q_i2user@test.local)
+su "DELETE FROM public.institution_members WHERE user_id='$Q_I2U';" >/dev/null
 QCO2=$(q service "INSERT INTO public.companies (slug, name_ar, name_en, created_by, institution_id) VALUES ('q-co2','q','Q Co2','$Q_I2U','$QI2') RETURNING id;")
 check "service_role insert keeps the requested institution" "$(su "SELECT institution_id FROM public.companies WHERE id='$QCO2';")" "$QI2"
 su "INSERT INTO public.company_members (company_id, user_id, role) VALUES ('$QCO2','$Q_I2U','viewer') ON CONFLICT DO NOTHING;" >/dev/null
@@ -84,7 +89,9 @@ expect_eq "default member cannot read inst2 or its settings or members" "$VIEWER
 expect_eq "inst2 member cannot read the default institution's settings" "$Q_I2U" "0|1" \
   "SELECT (SELECT count(*) FROM public.institution_shariah_settings WHERE institution_id='$QDEF') || '|' || (SELECT count(*) FROM public.institution_shariah_settings WHERE institution_id='$QI2');"
 expect_eq "a plain member sees only its own membership row" "$VIEWER" "1" "SELECT count(*) FROM public.institution_members;"
-expect_eq "a signed-in user with no membership reads no institution" "$CAROL" "0|0" \
+Q_NOMEM=$(newuser q_nomember@test.local)
+su "DELETE FROM public.institution_members WHERE user_id='$Q_NOMEM';" >/dev/null
+expect_eq "a signed-in user with no membership reads no institution" "$Q_NOMEM" "0|0" \
   "SELECT (SELECT count(*) FROM public.institutions) || '|' || (SELECT count(*) FROM public.institution_shariah_settings);"
 expect_eq "platform_admin reads every institution" "$ADMIN" "t" "SELECT count(*) >= 2 FROM public.institutions;"
 expect_eq "is_institution_member is caller-scoped" "$Q_I2U" "true|false" \

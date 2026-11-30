@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/page-header";
 import { LuxurySkeleton } from "@/components/luxury-skeleton";
 import { EmptyState } from "@/components/empty-state";
 import { PermissionHint } from "@/components/permission-hint";
+import { InstitutionSettingsSection } from "@/components/admin/institution-settings";
 import { useI18n, pick } from "@/lib/i18n";
 import { useErrorMessage } from "@/hooks/use-error-message";
 import { Num } from "@/components/num";
@@ -136,6 +137,7 @@ function WorkspacePage() {
             }
           />
         </div>
+        <InstitutionSettingsSection />
       </AppShell>
     );
   }
@@ -241,7 +243,7 @@ function WorkspacePage() {
                       <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                         <span><span dir="ltr">{r.symbol}</span>{r.instrument?.sector ? ` · ${sectorLabel(r.instrument.sector, t)}` : ""}</span>
                         {r.instrument ? (
-                          <ShariahPill status={r.instrument.shariahStatus} />
+                          <ShariahPill status={r.instrument.shariahStatus} symbol={r.instrument.symbol} />
                         ) : (
                           <span className="rounded-full border border-border px-2 py-0.5 text-[11px]">{t("e2_notListed")}</span>
                         )}
@@ -340,6 +342,7 @@ function WorkspacePage() {
           </div>
         </aside>
       </div>
+      <InstitutionSettingsSection />
     </AppShell>
   );
 }

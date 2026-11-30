@@ -172,9 +172,19 @@ erDiagram
 - Signature departure: `is_institution_member(_institution_id uuid)` and `is_institution_admin(_institution_id uuid)` take only the institution and use `auth.uid()` internally, instead of the spec's `(uid, inst)`. This avoids a cross-tenant membership oracle (any caller could otherwise probe other users' memberships).
 - `match_order` is the only order-placement buy-block: the repo has no separate `place_order` Shariah check, so no fifth function was rewired. Its `SHARIAH_BLOCKED` raise and defensive cancel now call `shariah_buy_blocked(brand_id)`.
 - Rewired couplings (latest bodies copied verbatim, only the Shariah predicate changed): `set_instrument_published` (from `20261008030000`), `approve_listing` (from `20260926101000`), `match_order` (from `20260926101600`), `shariah_decisions_enforce` (from `20260924100200`).
-- Intentionally unchanged: `current_shariah_status` (the gate calls it), `review_submission`, `integrity_report`, `public_market_data`; they still read `current_shariah_status` directly.
+- Intentionally unchanged in slice 1: `current_shariah_status` (the gate calls it), `review_submission`, `integrity_report`, `public_market_data`; they still read `current_shariah_status` directly. (`review_submission` and `integrity_report` moved to the gate in slice 2.)
 - `supabase/tests/security.sh:227` (authenticated SECURITY DEFINER allowlist, "RLS helpers + market data") now also lists `is_institution_admin` and `is_institution_member`; the anon list at :226 stays empty. Trigger and gate functions are kept off both lists by explicit REVOKE.
 - The harness re-apply loops in `security.sh` (around lines 151 and 975) append the four new files so their idempotency and the Phase 1 lockdown self-check are exercised on re-run.
+
+**Phase 2 slice 2 as implemented (migrations `20261101090000`–`20261101090200`; owner steps in `docs/internal-ipo/phase-2-slice-2-owner-steps.md`).**
+- `integrity_report.published_ready` and `review_submission`'s approval precondition now use the gate: `compliant` or `not_applicable` counts as ready. Under `mandatory` this equals the old `= 'halal'` check (self-checked).
+- `public_*` market RPC signatures and return types are unchanged (the `20261015090000` lockdown list still matches). The gate is exposed separately via `public_shariah_gates()` (authenticated only). "Not Shariah-screened" (`not_applicable`) is a distinct label, never shown as non-compliant.
+- `shariah_required` write path: the guard derives it from the company's institution mode (mandatory/disabled force true, optional keeps the issuer's choice); `approve_listing` (copied from `20261020090300`) syncs it to `brands` before the gate check.
+- Institution scoping: memberships backfilled into the default institution, signup trigger `trg_auth_user_default_institution`, brand/company/order/trade/position reads and `public_*` scoped to `my_institution_ids()`; `platform_admin` stays global. Behavior is identical with the single default institution.
+- Audited service-role admin RPCs, with the UI at `/admin/ops?tab=institution` (no new route file). Maker-checker is not required yet (Phase 4).
+- The app degrades gracefully before the migrations are applied (`PGRST202`/`42883` show a "pending database update" notice and keep the old behavior).
+- Hazard: `20261020090100` must never be re-run after optional(false) rows exist. Tests creating such rows roll back (`supabase/tests/extra/s_institution_scoping.sh`).
+- Remaining Phase 2 scope: per-offering copy to `offerings`, SS-21 screening thresholds and panel/quorum settings in the UI, `dsr_erase_user`, `money_mode`, and `audit_log.institution_id` backfill.
 
 ### Phase 0: Foundations & hygiene (S–M, 2–3 wks, no dependencies)
 - **Goal:** a safe pipeline for everything that follows.

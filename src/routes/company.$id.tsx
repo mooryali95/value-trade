@@ -127,7 +127,7 @@ function CompanyView({ profile }: { profile: PublicCompanyProfile }) {
               </div>
             </div>
             <div className="mt-3">
-              <ShariahPill status={b.shariahStatus} />
+              <ShariahPill status={b.shariahStatus} symbol={b.symbol} />
             </div>
           </Link>
         ))}
