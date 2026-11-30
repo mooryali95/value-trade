@@ -295,7 +295,7 @@ BEGIN
   SELECT count(*) INTO n
   FROM pg_class c JOIN pg_namespace ns ON ns.oid = c.relnamespace
   WHERE ns.nspname = 'public' AND c.relkind = 'S'
-    AND has_sequence_privilege('anon', c.oid, 'USAGE,SELECT,UPDATE');
+    AND CASE WHEN c.relkind = 'S' THEN has_sequence_privilege('anon', c.oid, 'USAGE,SELECT,UPDATE') ELSE false END;
   IF n > 0 THEN
     RAISE EXCEPTION 'PRIVATE_LOCKDOWN_FAILED: anon has privilege on % sequences', n;
   END IF;

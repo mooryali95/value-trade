@@ -15,7 +15,7 @@ su_eq "anon has no table/column privilege on any public relation" "0" \
 su_eq "no anon column grant is left (shariah_decisions included)" "0" \
   "SELECT count(*) FROM information_schema.column_privileges WHERE grantee='anon' AND table_schema='public';"
 su_eq "anon has no privilege on any public sequence" "0" \
-  "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='S' AND has_sequence_privilege('anon', c.oid, 'USAGE,SELECT,UPDATE');"
+  "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='S' AND CASE WHEN c.relkind = 'S' THEN has_sequence_privilege('anon', c.oid, 'USAGE,SELECT,UPDATE') ELSE false END;"
 su_eq "anon can execute no public function" "0" \
   "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind IN ('f','p') AND p.prorettype NOT IN ('trigger'::regtype,'event_trigger'::regtype) AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.deptype='e') AND has_function_privilege('anon', p.oid, 'EXECUTE');"
 su_eq "no public-schema policy targets anon or PUBLIC" "0" \
@@ -46,8 +46,10 @@ for fn in has_role is_platform_admin has_company_role is_company_member is_compa
 done
 su_eq "locked functions stay locked: product_submissions_guard not executable by authenticated" "f" \
   "SELECT has_function_privilege('authenticated','public.product_submissions_guard()','EXECUTE');"
-expect_eq "RLS read through a has_role policy: a signed-in user without roles reads published brands" "$CAROL" "1" \
-  "SELECT count(*) FROM public.brands WHERE symbol='TSTA';"
+# Earlier extra suites may unpublish TSTA, so compare with the published set.
+L_PUB=$(su "SELECT count(*) FROM public.brands WHERE published;")
+expect_eq "RLS read through a has_role policy: a signed-in user without roles reads every published brand" "$CAROL" "$L_PUB" \
+  "SELECT count(*) FROM public.brands WHERE published;"
 expect_ok "RLS read through a has_role policy: platform_admin reads shariah_decision_audit" "$ADMIN" \
   "SELECT count(*) FROM public.shariah_decision_audit;"
 
@@ -72,7 +74,7 @@ else ok "a public aggregate executable by PUBLIC does not trip the self-check"; 
 
 section "L3 default privileges: future tables are not readable by anon"
 su "CREATE TABLE public.zz_lockdown_probe (id int);" >/dev/null
-su_eq "a table created after the migration is not readable by anon" "f|f" \
+su_eq "a table created after the migration is not readable by anon" "false|false" \
   "SELECT has_table_privilege('anon','public.zz_lockdown_probe','SELECT') || '|' || has_table_privilege('anon','public.zz_lockdown_probe','INSERT');"
 su "DROP TABLE public.zz_lockdown_probe;" >/dev/null
 
