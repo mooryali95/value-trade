@@ -9,6 +9,8 @@ import { LuxurySkeleton } from "@/components/luxury-skeleton";
 import { EmptyState } from "@/components/empty-state";
 import { PermissionHint } from "@/components/permission-hint";
 import { InstitutionSettingsSection } from "@/components/admin/institution-settings";
+import { EligibilityStatusCard } from "@/components/investor/eligibility-status-card";
+import { ConflictDeclarationForm } from "@/components/investor/conflict-declaration-form";
 import { useI18n, pick } from "@/lib/i18n";
 import { useErrorMessage } from "@/hooks/use-error-message";
 import { Num } from "@/components/num";
@@ -136,6 +138,10 @@ function WorkspacePage() {
               </div>
             }
           />
+        </div>
+        <div className="mb-6 grid gap-4 lg:grid-cols-2">
+          <EligibilityStatusCard />
+          <ConflictDeclarationForm />
         </div>
         <InstitutionSettingsSection />
       </AppShell>
@@ -341,6 +347,10 @@ function WorkspacePage() {
             </div>
           </div>
         </aside>
+      </div>
+      <div className="mt-6 grid gap-4 lg:grid-cols-2">
+        <EligibilityStatusCard />
+        <ConflictDeclarationForm />
       </div>
       <InstitutionSettingsSection />
     </AppShell>

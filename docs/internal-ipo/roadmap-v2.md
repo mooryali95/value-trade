@@ -303,6 +303,7 @@ Phase 1 can start in parallel with Phase 0 but cannot exit before it. Tenant-sco
   - The default institution's regression suite is green.
 
 ### Phase 3: Identity, roles, eligibility (L, 4 wks, dependency: Phase 2)
+- **Status: PARTIAL (not done).** Migrations `20261201090000..20261201090300` add `compliance_officer`, the `role_permissions` matrix with `can()`, `investor_profiles`, versioned insert-only `eligibility_rules`, `conflict_declarations` and the read-only `investor_eligibility()` check (not enforced on trading until Phase 8). Owner decision 3 is captured as per-institution settings with placeholder defaults (`phase-3-eligibility-settings.md`). Apply steps and the deferred list (new Shariah/treasury roles, multiple roles per membership, SSO/MFA, area layouts, capability-map nav, KYC upload rate limits, KYC private bucket) are in `phase-3-owner-steps.md`. Exit criteria are not met.
 - **Scope:**
   - "Role model is market/SaaS-shaped". `institution_role` and `unit_role` enums are created in their own migrations. Also:
     - the `role_permissions` matrix table (a prerequisite for Phase 4);
@@ -919,7 +920,7 @@ Serial MVP sum (0–8): about 38–46 weeks plus M1 overlap. **MVP ≈ 10–11 m
 **Still needed (renumbered)**
 1. Single institution per deployment, or multi-institution SaaS? This decides whether `institution_id` is everywhere or only in config. The roadmap assumes it is everywhere.
 2. Identity: institution SSO (SAML or OIDC, and which IdP) with a domain allowlist, or invite-only password login? Do external committee members and external scholars get accounts?
-3. Eligible participant categories (staff, faculty, students, alumni, funds), caps per category (absolute SAR, % of offering, % of salary), and the KYC verifier (HR, internal, or a provider).
+3. Eligible participant categories (staff, faculty, students, alumni, funds), caps per category (absolute SAR, % of offering, % of salary), and the KYC verifier (HR, internal, or a provider). *Still open; implemented as configurable per-institution settings with placeholder defaults, see `phase-3-eligibility-settings.md`.*
 4. Committee composition, quorum, threshold, chair casting vote, recusal rules. Which non-Shariah DD streams are mandatory?
 5. Maker-checker scope: which actions need two persons, and who are the checkers?
 6. Valuer: internal finance or independent? Is the valuation binding on the price? What is the NAV/valuation policy per instrument type?
