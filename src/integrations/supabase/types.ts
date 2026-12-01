@@ -130,6 +130,7 @@ export type Database = {
           published: boolean
           reference_price: number
           sector: string | null
+          shariah_required: boolean
           slug: string
           source_submission_id: string | null
           symbol: string
@@ -145,6 +146,7 @@ export type Database = {
           published?: boolean
           reference_price?: number
           sector?: string | null
+          shariah_required?: boolean
           slug: string
           source_submission_id?: string | null
           symbol: string
@@ -160,6 +162,7 @@ export type Database = {
           published?: boolean
           reference_price?: number
           sector?: string | null
+          shariah_required?: boolean
           slug?: string
           source_submission_id?: string | null
           symbol?: string
@@ -501,6 +504,47 @@ export type Database = {
             foreignKeyName: "institution_members_institution_id_fkey"
             columns: ["institution_id"]
             isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      institution_shariah_settings: {
+        Row: {
+          default_required: boolean
+          institution_id: string
+          mode: string
+          rescreen_interval_months: number
+          thresholds: Json
+          trading_effect: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          default_required?: boolean
+          institution_id: string
+          mode?: string
+          rescreen_interval_months?: number
+          thresholds?: Json
+          trading_effect?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          default_required?: boolean
+          institution_id?: string
+          mode?: string
+          rescreen_interval_months?: number
+          thresholds?: Json
+          trading_effect?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "institution_shariah_settings_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: true
             referencedRelation: "institutions"
             referencedColumns: ["id"]
           },
@@ -890,6 +934,7 @@ export type Database = {
           reviewer_id: string | null
           sector: string | null
           shariah_decision_id: string | null
+          shariah_required: boolean
           status: string
           submitted_at: string
           submitted_by: string
@@ -913,6 +958,7 @@ export type Database = {
           reviewer_id?: string | null
           sector?: string | null
           shariah_decision_id?: string | null
+          shariah_required?: boolean
           status?: string
           submitted_at?: string
           submitted_by: string
@@ -936,6 +982,7 @@ export type Database = {
           reviewer_id?: string | null
           sector?: string | null
           shariah_decision_id?: string | null
+          shariah_required?: boolean
           status?: string
           submitted_at?: string
           submitted_by?: string
