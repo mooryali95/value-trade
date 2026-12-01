@@ -15,6 +15,13 @@
       "when": 1791513713710,
       "tag": "0001_offerings_all_classes_and_security_review",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796101015222,
+      "tag": "0002_20261015090000_private_lockdown_anon",
+      "breakpoints": true
     }
   ]
 }
