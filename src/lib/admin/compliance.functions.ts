@@ -195,7 +195,7 @@ export const setInvestorKyc = createServerFn({ method: "POST" })
     const ctx = context as Ctx;
     if (data.userId === ctx.userId) throw new Error("SELF_ACTION_FORBIDDEN");
     await requireCan(ctx, "kyc.verify", data.institutionId);
-    return adminRpc("compliance.kyc", "admin_set_investor_kyc", {
+    await adminRpc("compliance.kyc", "admin_set_investor_kyc", {
       _inst: data.institutionId,
       _actor: ctx.userId,
       _user: data.userId,
@@ -203,6 +203,7 @@ export const setInvestorKyc = createServerFn({ method: "POST" })
       _expires_at: data.expiresAt,
       _note: data.note || null,
     });
+    return { ok: true as const };
   });
 
 export const setInvestorCategory = createServerFn({ method: "POST" })
@@ -212,12 +213,13 @@ export const setInvestorCategory = createServerFn({ method: "POST" })
     const ctx = context as Ctx;
     if (data.userId === ctx.userId) throw new Error("SELF_ACTION_FORBIDDEN");
     await requireCan(ctx, "investor.set_category", data.institutionId);
-    return adminRpc("compliance.category", "admin_set_investor_category", {
+    await adminRpc("compliance.category", "admin_set_investor_category", {
       _inst: data.institutionId,
       _actor: ctx.userId,
       _user: data.userId,
       _category: data.category,
     });
+    return { ok: true as const };
   });
 
 export type EligibilityRuleRow = {
@@ -267,7 +269,7 @@ export const publishEligibilityRule = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const ctx = context as Ctx;
     await requireCan(ctx, "eligibility_rules.publish", data.institutionId);
-    return adminRpc("compliance.publish", "admin_publish_eligibility_rule", {
+    await adminRpc("compliance.publish", "admin_publish_eligibility_rule", {
       _inst: data.institutionId,
       _actor: ctx.userId,
       _allowed_categories: data.allowedCategories,
@@ -277,6 +279,7 @@ export const publishEligibilityRule = createServerFn({ method: "POST" })
       _per_offering_cap: data.perOfferingCap,
       _per_offering_cap_pct: data.perOfferingCapPct,
     });
+    return { ok: true as const };
   });
 
 export type ConflictDeclarationRow = {
