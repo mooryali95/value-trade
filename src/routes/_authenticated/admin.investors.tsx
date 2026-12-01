@@ -44,6 +44,9 @@ import { validatePrice, validateQty } from "@/components/order-outcome";
 import { isValidReferencePrice } from "@/lib/trading/calc";
 import { EMAIL_RE, MAX_CASH_AMOUNT, SYMBOL_RE, validateAmount } from "@/lib/validation/admin-inputs";
 import { KIND_LABEL, SOURCE_KEY } from "@/components/admin-investors/labels";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CompliancePanel } from "@/components/admin/compliance-panel";
+import { getMyCompliancePermissions } from "@/lib/admin/compliance.functions";
 
 export const Route = createFileRoute("/_authenticated/admin/investors")({
   head: () => ({
@@ -86,7 +89,30 @@ function AdminInvestorsPage() {
     retry: false,
   });
 
-  if (!rolesLoading && !isAdmin) {
+  const permsFn = useServerFn(getMyCompliancePermissions);
+  const perms = useQuery({
+    queryKey: ["my-compliance-perms"],
+    queryFn: () => permsFn(),
+    enabled: !rolesLoading,
+    retry: false,
+    staleTime: 60_000,
+  });
+  // An error (or unapplied migration -> NONE) resolves to no compliance tab.
+  const canCompliance = !perms.isError && perms.data?.canView === true;
+  const permsPending = !rolesLoading && !perms.isError && perms.data === undefined;
+
+  // Non-admins see nothing admin-only while roles/permissions resolve.
+  if (!isAdmin && (rolesLoading || permsPending)) {
+    return (
+      <AppShell>
+        <div className="py-16 text-center text-sm text-muted-foreground" role="status" aria-live="polite" aria-atomic="true">
+          {t("loading")}
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (!isAdmin && !canCompliance) {
     return (
       <AppShell>
         <div className="py-16">
@@ -102,16 +128,8 @@ function AdminInvestorsPage() {
     setEmail(input.trim().toLowerCase());
   };
 
-  return (
-    <AppShell>
-      <SimulatedFundsNotice />
-      <PageHeader
-        eyebrow={t("modePlatform")}
-        title={t("nav_investors")}
-        description={t("investorsDesc")}
-        crumbs={[{ label: t("modePlatform"), to: "/admin/companies" }, { label: t("nav_investors") }]}
-      />
-
+  const investorsContent = (
+    <>
       {!rolesLoading && isAdmin && (
         <PendingActivationsCard
           onOpen={(address) => {
@@ -188,6 +206,37 @@ function AdminInvestorsPage() {
 
       {!rolesLoading && isAdmin && <ReferencePriceCard />}
       {!rolesLoading && isAdmin && <InstrumentListingCard />}
+    </>
+  );
+
+  return (
+    <AppShell>
+      <SimulatedFundsNotice />
+      <PageHeader
+        eyebrow={t("modePlatform")}
+        title={t("nav_investors")}
+        description={t("investorsDesc")}
+        crumbs={[{ label: t("modePlatform"), to: "/admin/companies" }, { label: t("nav_investors") }]}
+      />
+
+      {canCompliance && perms.data ? (
+        <Tabs defaultValue={isAdmin ? "investors" : "compliance"}>
+          <TabsList aria-label={t("cmp_tabsLabel")} className="mb-6">
+            {isAdmin && <TabsTrigger value="investors">{t("cmp_tabInvestors")}</TabsTrigger>}
+            <TabsTrigger value="compliance">{t("cmp_tabCompliance")}</TabsTrigger>
+          </TabsList>
+          {isAdmin && <TabsContent value="investors">{investorsContent}</TabsContent>}
+          <TabsContent value="compliance">
+            <CompliancePanel permissions={perms.data} />
+          </TabsContent>
+        </Tabs>
+      ) : isAdmin ? (
+        investorsContent
+      ) : (
+        <div className="py-16">
+          <AccessDenied />
+        </div>
+      )}
     </AppShell>
   );
 }

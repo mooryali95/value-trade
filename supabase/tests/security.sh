@@ -152,7 +152,7 @@ else bad "submission lifecycle migration re-applies after it" "${SLMIG:-*_submis
 # the extra/s_* suites: its self-check raises on shariah_required=false rows,
 # which optional-mode tests create (they roll them back; see
 # extra/s_institution_scoping.sh).
-for mig in fixer_security_hardening fixer_market_rules fixer_access_request_siblings fixer_execute_allowlist final_low_fixes private_lockdown_anon institutions_tenancy institution_shariah_settings shariah_gate shariah_gate_couplings shariah_gate_readers shariah_required_write_path institution_scoped_reads institution_admin_rpcs; do
+for mig in fixer_security_hardening fixer_market_rules fixer_access_request_siblings fixer_execute_allowlist final_low_fixes private_lockdown_anon institutions_tenancy institution_shariah_settings shariah_gate shariah_gate_couplings shariah_gate_readers shariah_required_write_path institution_scoped_reads institution_admin_rpcs institution_role_permissions role_permissions_matrix investor_profiles_eligibility investor_eligibility_fn_and_admin_rpcs; do
   f=$(ls "$REPO"/supabase/migrations/*_"$mig".sql 2>/dev/null | head -1)
   if [ -n "$f" ] && out=$("${PSQL[@]}" -1 -f "$f" 2>&1 >/dev/null); then ok "$mig migration re-applies after it"
   else bad "$mig migration re-applies after it" "${f:-*_$mig.sql not found} ${out:-}"; fi
@@ -213,6 +213,15 @@ SERVICE_ONLY=(
   "market_instrument_rows(uuid, uuid)"
   "close_instrument_orders(text, text, uuid)"
   "set_instrument_published(text, boolean, uuid)"
+  "_actor_can(uuid, uuid, text)"
+  "investor_eligibility(uuid, uuid)"
+  "_assert_investor_target(uuid, uuid)"
+  "admin_list_investor_profiles(uuid, uuid)"
+  "admin_set_investor_kyc(uuid, uuid, uuid, text, timestamptz, text)"
+  "admin_set_investor_category(uuid, uuid, uuid, text)"
+  "admin_get_eligibility_rules(uuid, uuid)"
+  "admin_publish_eligibility_rule(uuid, uuid, text[], text, text, numeric, numeric, numeric)"
+  "admin_list_conflict_declarations(uuid, uuid)"
 )
 for sig in "${SERVICE_ONLY[@]}"; do
   name=${sig%%(*}
@@ -228,7 +237,7 @@ expect_err "anon cannot insert access_requests directly" anon "permission denied
 expect_err "authenticated cannot insert access_requests directly" "$ALICE" "permission denied" "INSERT INTO public.access_requests (email, full_name, join_method, new_company_name_ar, new_company_name_en) VALUES ('a@b.c','A','new_company','x','y');"
 expect_err "anon cannot update access_requests" anon "permission denied" "UPDATE public.access_requests SET status='approved';"
 su_eq "SECURITY DEFINER functions executable by anon = none (private lockdown)" "" "SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prosecdef AND has_function_privilege('anon', p.oid, 'EXECUTE');"
-su_eq "SECURITY DEFINER functions executable by authenticated = RLS helpers + market data" "brand_institution_id,can_see_institution,get_order_book,get_symbol_last_trade,has_company_role,has_role,is_company_member,is_company_owner,is_institution_admin,is_institution_member,my_institution_ids,public_candles,public_company_profile,public_instrument,public_market_overview,public_market_summary,public_recent_trades,public_shariah_gates,public_shariah_rulings,shariah_decision_is_mine" "SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prosecdef AND has_function_privilege('authenticated', p.oid, 'EXECUTE');"
+su_eq "SECURITY DEFINER functions executable by authenticated = RLS helpers + market data" "brand_institution_id,can,can_see_institution,declare_conflict,get_my_eligibility,get_order_book,get_symbol_last_trade,has_company_role,has_role,is_company_member,is_company_owner,is_institution_admin,is_institution_member,my_institution_ids,public_candles,public_company_profile,public_instrument,public_market_overview,public_market_summary,public_recent_trades,public_shariah_gates,public_shariah_rulings,shariah_decision_is_mine,withdraw_conflict" "SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prosecdef AND has_function_privilege('authenticated', p.oid, 'EXECUTE');"
 su_eq "every SECURITY DEFINER function pins search_path" "0" "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prosecdef AND NOT EXISTS (SELECT 1 FROM unnest(coalesce(p.proconfig, '{}')) c WHERE c LIKE 'search_path=%');"
 
 # ------------------------------------------------- (d) engine validation ---
@@ -980,7 +989,7 @@ expect_err "published reference price cannot be set to 0" service "brands_publis
 # the extra/s_* suites: its self-check raises on shariah_required=false rows,
 # which optional-mode tests create (they roll them back; see
 # extra/s_institution_scoping.sh).
-for mig in public_market_data instrument_publish_control listing_control_and_public_reads fixer_security_hardening fixer_market_rules fixer_access_request_siblings fixer_execute_allowlist private_lockdown_anon institutions_tenancy institution_shariah_settings shariah_gate shariah_gate_couplings shariah_gate_readers shariah_required_write_path institution_scoped_reads institution_admin_rpcs; do
+for mig in public_market_data instrument_publish_control listing_control_and_public_reads fixer_security_hardening fixer_market_rules fixer_access_request_siblings fixer_execute_allowlist private_lockdown_anon institutions_tenancy institution_shariah_settings shariah_gate shariah_gate_couplings shariah_gate_readers shariah_required_write_path institution_scoped_reads institution_admin_rpcs institution_role_permissions role_permissions_matrix investor_profiles_eligibility investor_eligibility_fn_and_admin_rpcs; do
   f=$(ls "$REPO"/supabase/migrations/*_"$mig".sql 2>/dev/null | head -1)
   if [ -n "$f" ] && out=$("${PSQL[@]}" -1 -f "$f" 2>&1 >/dev/null); then ok "$mig migration re-applies cleanly"
   else bad "$mig migration re-applies cleanly" "${f:-*_$mig.sql not found} ${out:-}"; fi
