@@ -231,6 +231,7 @@ export type Database = {
           created_at: string
           created_by: string
           id: string
+          institution_id: string
           name_ar: string
           name_en: string
           plan: string
@@ -242,6 +243,7 @@ export type Database = {
           created_at?: string
           created_by: string
           id?: string
+          institution_id?: string
           name_ar: string
           name_en: string
           plan?: string
@@ -253,6 +255,7 @@ export type Database = {
           created_at?: string
           created_by?: string
           id?: string
+          institution_id?: string
           name_ar?: string
           name_en?: string
           plan?: string
@@ -260,7 +263,15 @@ export type Database = {
           slug?: string
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "companies_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       company_brands: {
         Row: {
@@ -463,6 +474,65 @@ export type Database = {
           id?: string
           token?: string
           used_at?: string | null
+        }
+        Relationships: []
+      }
+      institution_members: {
+        Row: {
+          created_at: string
+          institution_id: string
+          role: Database["public"]["Enums"]["institution_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          institution_id: string
+          role?: Database["public"]["Enums"]["institution_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          institution_id?: string
+          role?: Database["public"]["Enums"]["institution_role"]
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "institution_members_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      institutions: {
+        Row: {
+          created_at: string
+          id: string
+          name_ar: string
+          name_en: string
+          settings: Json
+          slug: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name_ar: string
+          name_en: string
+          settings?: Json
+          slug: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name_ar?: string
+          name_en?: string
+          settings?: Json
+          slug?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -1375,6 +1445,7 @@ export type Database = {
           submission_id: string
         }[]
       }
+      default_institution_id: { Args: never; Returns: string }
       delete_email: {
         Args: { message_id: number; queue_name: string }
         Returns: boolean
@@ -1474,6 +1545,14 @@ export type Database = {
       }
       is_company_owner: {
         Args: { _company_id: string; _user_id: string }
+        Returns: boolean
+      }
+      is_institution_admin: {
+        Args: { _institution_id: string }
+        Returns: boolean
+      }
+      is_institution_member: {
+        Args: { _institution_id: string }
         Returns: boolean
       }
       issue_units: {
@@ -1841,6 +1920,7 @@ export type Database = {
         | "brand_manager"
         | "trader"
       company_role: "owner" | "finance" | "shariah" | "trader" | "viewer"
+      institution_role: "admin" | "member"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1976,6 +2056,7 @@ export const Constants = {
         "trader",
       ],
       company_role: ["owner", "finance", "shariah", "trader", "viewer"],
+      institution_role: ["admin", "member"],
     },
   },
 } as const
