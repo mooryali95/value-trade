@@ -36,6 +36,20 @@
       "when": 1796102240260,
       "tag": "0004_20261020090100_institution_shariah_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796180145568,
+      "tag": "0005_20261020090200_shariah_gate",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796180173457,
+      "tag": "0006_20261020090300_shariah_gate_couplings",
+      "breakpoints": true
     }
   ]
 }
