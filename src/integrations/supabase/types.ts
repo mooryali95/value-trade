@@ -1383,6 +1383,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      _actor_can_admin_institution: {
+        Args: { _actor_id: string; _institution_id: string }
+        Returns: boolean
+      }
       _shariah_brand_policy: {
         Args: { _brand_id: string }
         Returns: Record<string, unknown>
@@ -1396,6 +1400,11 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      admin_get_institution: {
+        Args: { _actor_id: string; _institution_id: string }
+        Returns: Json
+      }
+      admin_list_my_institutions: { Args: { _actor_id: string }; Returns: Json }
       admin_pending_activations: {
         Args: { _actor_id: string; _limit?: number }
         Returns: {
@@ -1411,6 +1420,39 @@ export type Database = {
           source: string
           user_id: string
         }[]
+      }
+      admin_update_institution: {
+        Args: {
+          _actor_id: string
+          _institution_id: string
+          _name_ar: string
+          _name_en: string
+        }
+        Returns: Json
+      }
+      admin_update_institution_settings: {
+        Args: {
+          _actor_id: string
+          _default_required: boolean
+          _institution_id: string
+          _mode: string
+          _name_ar: string
+          _name_en: string
+          _rescreen_interval_months: number
+          _trading_effect: string
+        }
+        Returns: Json
+      }
+      admin_update_institution_shariah_settings: {
+        Args: {
+          _actor_id: string
+          _default_required: boolean
+          _institution_id: string
+          _mode: string
+          _rescreen_interval_months: number
+          _trading_effect: string
+        }
+        Returns: Json
       }
       apply_trade_position: {
         Args: {
@@ -1461,7 +1503,12 @@ export type Database = {
         Args: { _ref: number }
         Returns: Record<string, unknown>
       }
+      brand_institution_id: { Args: { _brand_id: string }; Returns: string }
       buying_power: { Args: { _user_id: string }; Returns: number }
+      can_see_institution: {
+        Args: { _institution_id: string }
+        Returns: boolean
+      }
       cancel_order: {
         Args: { _order_id: string; _user_id: string }
         Returns: {
@@ -1571,6 +1618,10 @@ export type Database = {
           symbol: string
           volume_24h: number
         }[]
+      }
+      get_my_institution_shariah_policy: {
+        Args: { _actor_id: string }
+        Returns: Json
       }
       get_order_book: {
         Args: { _depth?: number; _symbol: string }
@@ -1727,6 +1778,10 @@ export type Database = {
         }
         Returns: number
       }
+      my_institution_ids: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
       open_buy_reserve: { Args: { _user_id: string }; Returns: number }
       portfolio_positions: {
         Args: { _user_id: string }
@@ -1844,6 +1899,14 @@ export type Database = {
           price: number
           qty: number
           traded_at: string
+        }[]
+      }
+      public_shariah_gates: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          brand_id: string
+          shariah_gate: string
+          symbol: string
         }[]
       }
       public_shariah_rulings: {
@@ -1998,6 +2061,7 @@ export type Database = {
       }
       shariah_gate: { Args: { _brand_id: string }; Returns: string }
       shariah_gate_symbol: { Args: { _symbol: string }; Returns: string }
+      symbol_institution_id: { Args: { _symbol: string }; Returns: string }
       update_shariah_decision: {
         Args: {
           _actor_id: string
