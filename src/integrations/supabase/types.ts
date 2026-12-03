@@ -1080,6 +1080,25 @@ export type Database = {
         }
         Relationships: []
       }
+      role_permissions: {
+        Row: {
+          action: string
+          role: string
+          role_scope: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          role: string
+          role_scope: string
+        }
+        Update: {
+          action?: string
+          role?: string
+          role_scope?: string
+        }
+        Relationships: []
+      }
       shariah_decision_audit: {
         Row: {
           change_reason: string | null
@@ -1383,6 +1402,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      _actor_can: {
+        Args: { _action: string; _actor: string; _inst: string }
+        Returns: boolean
+      }
       _actor_can_admin_institution: {
         Args: { _actor_id: string; _institution_id: string }
         Returns: boolean
@@ -1505,6 +1528,7 @@ export type Database = {
       }
       brand_institution_id: { Args: { _brand_id: string }; Returns: string }
       buying_power: { Args: { _user_id: string }; Returns: number }
+      can: { Args: { _action: string; _inst: string }; Returns: boolean }
       can_see_institution: {
         Args: { _institution_id: string }
         Returns: boolean
