@@ -120,6 +120,20 @@
       "when": 1796322222785,
       "tag": "0016_20261201090100_role_permissions_matrix",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796322297039,
+      "tag": "0017_20261201090200_investor_profiles_eligibility",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796322337001,
+      "tag": "0018_20261201090300_investor_eligibility_fn_and_admin_rpcs",
+      "breakpoints": true
     }
   ]
 }

@@ -401,6 +401,109 @@ export type Database = {
           },
         ]
       }
+      conflict_declarations: {
+        Row: {
+          company_id: string | null
+          counterparty: string | null
+          created_at: string
+          details: string | null
+          id: string
+          institution_id: string
+          relationship: string
+          user_id: string
+          withdrawn_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          company_id?: string | null
+          counterparty?: string | null
+          created_at?: string
+          details?: string | null
+          id?: string
+          institution_id: string
+          relationship: string
+          user_id: string
+          withdrawn_at?: string | null
+        }
+        Update: {
+          company_id?: string | null
+          counterparty?: string | null
+          created_at?: string
+          details?: string | null
+          id?: string
+          institution_id?: string
+          relationship?: string
+          user_id?: string
+          withdrawn_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conflict_declarations_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conflict_declarations_member_fkey"
+            columns: ["institution_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "institution_members"
+            referencedColumns: ["institution_id", "user_id"]
+          },
+        ]
+      }
+      eligibility_rules: {
+        Row: {
+          allowed_categories: string[]
+          created_at: string
+          created_by: string | null
+          id: string
+          institution_id: string
+          kyc_verifier: string
+          min_kyc_status: string
+          per_investor_annual_cap: number | null
+          per_offering_cap: number | null
+          per_offering_cap_pct: number | null
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          allowed_categories?: string[]
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          institution_id: string
+          kyc_verifier?: string
+          min_kyc_status?: string
+          per_investor_annual_cap?: number | null
+          per_offering_cap?: number | null
+          per_offering_cap_pct?: number | null
+          version: number
+        }
+        Update: {
+          allowed_categories?: string[]
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          institution_id?: string
+          kyc_verifier?: string
+          min_kyc_status?: string
+          per_investor_annual_cap?: number | null
+          per_offering_cap?: number | null
+          per_offering_cap_pct?: number | null
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "eligibility_rules_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       email_send_log: {
         Row: {
           created_at: string
@@ -593,6 +696,54 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      investor_profiles: {
+        Row: {
+          category: string | null
+          created_at: string
+          institution_id: string
+          kyc_expires_at: string | null
+          kyc_note: string | null
+          kyc_status: string
+          updated_at: string
+          user_id: string
+          verified_at: string | null
+          verified_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          category?: string | null
+          created_at?: string
+          institution_id: string
+          kyc_expires_at?: string | null
+          kyc_note?: string | null
+          kyc_status?: string
+          updated_at?: string
+          user_id: string
+          verified_at?: string | null
+          verified_by?: string | null
+        }
+        Update: {
+          category?: string | null
+          created_at?: string
+          institution_id?: string
+          kyc_expires_at?: string | null
+          kyc_note?: string | null
+          kyc_status?: string
+          updated_at?: string
+          user_id?: string
+          verified_at?: string | null
+          verified_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "investor_profiles_member_fkey"
+            columns: ["institution_id", "user_id"]
+            isOneToOne: true
+            referencedRelation: "institution_members"
+            referencedColumns: ["institution_id", "user_id"]
+          },
+        ]
       }
       launch_review_holds: {
         Row: {
@@ -1410,6 +1561,10 @@ export type Database = {
         Args: { _actor_id: string; _institution_id: string }
         Returns: boolean
       }
+      _assert_investor_target: {
+        Args: { _inst: string; _user: string }
+        Returns: undefined
+      }
       _shariah_brand_policy: {
         Args: { _brand_id: string }
         Returns: Record<string, unknown>
@@ -1423,8 +1578,20 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      admin_get_eligibility_rules: {
+        Args: { _actor: string; _inst: string }
+        Returns: Json
+      }
       admin_get_institution: {
         Args: { _actor_id: string; _institution_id: string }
+        Returns: Json
+      }
+      admin_list_conflict_declarations: {
+        Args: { _actor: string; _inst: string }
+        Returns: Json
+      }
+      admin_list_investor_profiles: {
+        Args: { _actor: string; _inst: string }
         Returns: Json
       }
       admin_list_my_institutions: { Args: { _actor_id: string }; Returns: Json }
@@ -1443,6 +1610,39 @@ export type Database = {
           source: string
           user_id: string
         }[]
+      }
+      admin_publish_eligibility_rule: {
+        Args: {
+          _actor: string
+          _allowed_categories: string[]
+          _inst: string
+          _kyc_verifier: string
+          _min_kyc_status: string
+          _per_investor_annual_cap: number
+          _per_offering_cap: number
+          _per_offering_cap_pct: number
+        }
+        Returns: Json
+      }
+      admin_set_investor_category: {
+        Args: {
+          _actor: string
+          _category: string
+          _inst: string
+          _user: string
+        }
+        Returns: Json
+      }
+      admin_set_investor_kyc: {
+        Args: {
+          _actor: string
+          _expires_at: string
+          _inst: string
+          _note: string
+          _status: string
+          _user: string
+        }
+        Returns: Json
       }
       admin_update_institution: {
         Args: {
@@ -1598,6 +1798,16 @@ export type Database = {
         Args: { _actor_id: string; _user_id: string }
         Returns: number
       }
+      declare_conflict: {
+        Args: {
+          _company: string
+          _counterparty: string
+          _details: string
+          _inst: string
+          _relationship: string
+        }
+        Returns: string
+      }
       decline_listing: {
         Args: { _actor_id: string; _reason: string; _submission_id: string }
         Returns: {
@@ -1643,6 +1853,7 @@ export type Database = {
           volume_24h: number
         }[]
       }
+      get_my_eligibility: { Args: { _inst: string }; Returns: Json }
       get_my_institution_shariah_policy: {
         Args: { _actor_id: string }
         Returns: Json
@@ -1695,6 +1906,10 @@ export type Database = {
           sample: Json
           violations: number
         }[]
+      }
+      investor_eligibility: {
+        Args: { _inst: string; _uid: string }
+        Returns: Json
       }
       invitation_preview: {
         Args: { _token: string }
@@ -2101,6 +2316,7 @@ export type Database = {
           symbol: string
         }[]
       }
+      withdraw_conflict: { Args: { _id: string }; Returns: boolean }
     }
     Enums: {
       app_role:
