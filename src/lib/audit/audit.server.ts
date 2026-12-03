@@ -26,7 +26,7 @@ export async function writeAudit(_supabase: unknown, entry: AuditEntry): Promise
       action: entry.action,
       entity: entry.entity,
       entity_id: entry.entityId ?? null,
-      metadata: (entry.metadata ?? {}) as Json,
+      metadata: (entry.metadata ?? {}) as NonNullable<Json>,
     });
     if (error) {
       console.warn("[audit] insert failed:", error.code ?? "", error.message);
