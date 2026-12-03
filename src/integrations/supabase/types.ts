@@ -2086,7 +2086,7 @@ export type Database = {
         | "brand_manager"
         | "trader"
       company_role: "owner" | "finance" | "shariah" | "trader" | "viewer"
-      institution_role: "admin" | "member"
+      institution_role: "admin" | "member" | "compliance_officer"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -2222,7 +2222,7 @@ export const Constants = {
         "trader",
       ],
       company_role: ["owner", "finance", "shariah", "trader", "viewer"],
-      institution_role: ["admin", "member"],
+      institution_role: ["admin", "member", "compliance_officer"],
     },
   },
 } as const

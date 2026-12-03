@@ -78,6 +78,41 @@
       "when": 1796320513527,
       "tag": "0010_20261101090200_institution_admin_rpcs",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796322080670,
+      "tag": "0011_20261101090000_shariah_gate_readers_reapplied",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796322105472,
+      "tag": "0012_20261101090050_shariah_required_write_path_reapplied",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796322140774,
+      "tag": "0013_20261101090100_institution_scoped_reads_reapplied",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796322169016,
+      "tag": "0014_20261101090200_institution_admin_rpcs_reapplied",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796322176277,
+      "tag": "0015_20261201090000_institution_role_permissions",
+      "breakpoints": true
     }
   ]
 }
