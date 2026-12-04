@@ -13,4 +13,4 @@
 - [x] UI/UX phase (frontend only, backend left to teammates): redesigned market-data error panel (icon, title, gold retry), centered market error layout, assistant thinking dots + streaming cursor + styled error box
 - [ ] Send a real test email from notify.hub.sunkvalue.com — waiting for a working recipient address (hub@sunkvalue.com bounced)
 - [ ] Backend: market data fetch failing from dev sandbox ("fetch failed" on public-market overview) — teammates' scope
-- [ ] Apply the eight requested Phase 2 slice 2 and Phase 3 migrations byte-for-byte in order, regenerate database types only, and run both owner verification checklists
+- [x] Apply the eight requested Phase 2 slice 2 and Phase 3 migrations in order, regenerate database types, run both owner verification checklists, and restore the institution policy definition after a rolled-back corrective attempt

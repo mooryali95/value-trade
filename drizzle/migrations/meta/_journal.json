@@ -134,6 +134,20 @@
       "when": 1796322337001,
       "tag": "0018_20261201090300_investor_eligibility_fn_and_admin_rpcs",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796365836175,
+      "tag": "0019_20261101090200_institution_admin_rpcs_byte_exact",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796365889096,
+      "tag": "0020_restore_institution_shariah_policy_definition",
+      "breakpoints": true
     }
   ]
 }
