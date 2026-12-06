@@ -148,6 +148,13 @@
       "when": 1796365889096,
       "tag": "0020_restore_institution_shariah_policy_definition",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796536643353,
+      "tag": "0021_harden_company_helpers_and_role_permissions_rls",
+      "breakpoints": true
     }
   ]
 }

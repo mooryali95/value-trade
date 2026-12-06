@@ -28,6 +28,7 @@ const state = {
   rpcCalls: [] as { name: string; args: Record<string, unknown> }[],
   inviteUserError: null as null | { status?: number; code?: string; message?: string },
   authCalls: [] as { kind: string; email: string; redirectTo?: string }[],
+  adminFromCalls: [] as string[],
 };
 
 const future = () => new Date(Date.now() + 3 * 86400_000).toISOString();
@@ -76,7 +77,10 @@ function query(table: string) {
 }
 
 const supabaseAdmin = {
-  from: (table: string) => query(table),
+  from: (table: string) => {
+    state.adminFromCalls.push(table);
+    return query(table);
+  },
   rpc: vi.fn(async (name: string, args: Record<string, unknown>) => {
     state.rpcCalls.push({ name, args });
     if (name === "is_company_owner") return { data: state.owner, error: null };
@@ -125,6 +129,17 @@ const supabaseAdmin = {
   },
 };
 
+const userSupabase = {
+  from: (table: string) => {
+    if (table === "company_invitations" && !state.owner && !state.admin) {
+      const empty = query("__empty__");
+      return empty;
+    }
+    return query(table);
+  },
+  rpc: supabaseAdmin.rpc,
+};
+
 vi.mock("@/integrations/supabase/auth-middleware", () => ({
   requireSupabaseAuth: { _middleware: true, server: () => ({}) },
 }));
@@ -166,7 +181,7 @@ vi.mock("@tanstack/react-start", () => ({
           return h({
             data,
             context: {
-              supabase: supabaseAdmin,
+              supabase: userSupabase,
               userId: "user-1",
               // The JWT claim is deliberately different from the account's
               // own address: the server must not trust it.
@@ -201,6 +216,7 @@ beforeEach(() => {
   state.rpcCalls.length = 0;
   state.inviteUserError = null;
   state.authCalls.length = 0;
+  state.adminFromCalls.length = 0;
   sentInvites.length = 0;
   rateLimit.allow = true;
   delete process.env.APP_ORIGIN;
@@ -274,6 +290,7 @@ describe("company-side management", () => {
     state.invites.push(invite());
     await expect(resendInvitationEmail({ data: { invitationId: state.invites[0].id } })).rejects.toThrow(/^FORBIDDEN$/);
     await expect(revokeInvitation({ data: { invitationId: state.invites[0].id } })).rejects.toThrow(/^FORBIDDEN$/);
+    expect(state.adminFromCalls).toEqual([]);
   });
 
   it("resend links to the public invitation page on the canonical origin, ignoring a client origin", async () => {

@@ -1,7 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { Database } from "@/integrations/supabase/types";
 import { writeAudit } from "@/lib/audit/audit.server";
 import { toStableError } from "@/lib/ops/errors.server";
 import { CompanyRoleSchema } from "./roles";
@@ -131,16 +133,28 @@ export const listCompanyInvitations = createServerFn({ method: "GET" })
     return Promise.all(((rows ?? []) as InvitationRow[]).map(toCompanyInvitation));
   });
 
-async function loadInvitation(invitationId: string): Promise<InvitationRow> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data: row, error } = await supabaseAdmin
+type ManagedInvitationRow = Omit<InvitationRow, "token">;
+
+/**
+ * Loads an invitation through the caller's RLS-scoped client before any
+ * privileged write, then double-checks manager authority. Unauthorized callers
+ * never trigger a service-role read or see invitation tokens.
+ */
+async function loadAuthorizedInvitation(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  invitationId: string,
+): Promise<ManagedInvitationRow> {
+  const { data: row, error } = await supabase
     .from("company_invitations")
-    .select("id, company_id, email, role, token, status, expires_at, created_at, invited_by")
+    .select("id, company_id, email, role, status, expires_at, created_at, invited_by")
     .eq("id", invitationId)
     .maybeSingle();
   if (error) throw toStableError("invitations.load", error);
-  if (!row) throw new Error("INVITATION_NOT_FOUND");
-  return row as InvitationRow;
+  if (!row) throw new Error("FORBIDDEN");
+  const { invitationManager } = await import("./invitations.server");
+  if (!(await invitationManager(userId, row.company_id)).allowed) throw new Error("FORBIDDEN");
+  return row as ManagedInvitationRow;
 }
 
 export const revokeInvitation = createServerFn({ method: "POST" })
@@ -148,14 +162,13 @@ export const revokeInvitation = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => z.object({ invitationId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     const { userId } = context;
-    const prev = await loadInvitation(data.invitationId);
-    const { invitationManager } = await import("./invitations.server");
-    if (!(await invitationManager(userId, prev.company_id)).allowed) throw new Error("FORBIDDEN");
+    const prev = await loadAuthorizedInvitation(context.supabase, userId, data.invitationId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: revoked, error } = await supabaseAdmin
       .from("company_invitations")
       .update({ status: "revoked" })
       .eq("id", data.invitationId)
+      .eq("company_id", prev.company_id)
       .eq("status", "pending")
       .select("id");
     if (error) throw toStableError("invitations.revoke", error);
@@ -173,9 +186,8 @@ export const unrevokeInvitation = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => z.object({ invitationId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     const { userId } = context;
-    const prev = await loadInvitation(data.invitationId);
-    const { invitationManager, adminRpc } = await import("./invitations.server");
-    if (!(await invitationManager(userId, prev.company_id)).allowed) throw new Error("FORBIDDEN");
+    const prev = await loadAuthorizedInvitation(context.supabase, userId, data.invitationId);
+    const { adminRpc } = await import("./invitations.server");
     if (prev.status !== "revoked") throw new Error("INVITATION_NOT_REVOKED");
     if (new Date(prev.expires_at).getTime() <= Date.now()) throw new Error("INVITATION_EXPIRED");
     const { data: member } = await adminRpc<boolean>("company_has_member_email", {
@@ -188,6 +200,7 @@ export const unrevokeInvitation = createServerFn({ method: "POST" })
       .from("company_invitations")
       .update({ status: "pending" })
       .eq("id", data.invitationId)
+      .eq("company_id", prev.company_id)
       .eq("status", "revoked")
       .select("id");
     if (error) {
@@ -220,7 +233,13 @@ export const resendInvitationEmail = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => ResendInput.parse(input))
   .handler(async ({ data, context }) => {
     const { userId } = context;
-    const prev = await loadInvitation(data.invitationId);
+    const { data: prev, error: loadErr } = await context.supabase
+      .from("company_invitations")
+      .select("id, company_id, email, role, token, status, expires_at, created_at, invited_by")
+      .eq("id", data.invitationId)
+      .maybeSingle();
+    if (loadErr) throw toStableError("invitations.load", loadErr);
+    if (!prev) throw new Error("FORBIDDEN");
     const { invitationManager, adminRpc, notifyInvitation } = await import("./invitations.server");
     if (!(await invitationManager(userId, prev.company_id)).allowed) throw new Error("FORBIDDEN");
     // Per-actor cap on resends so the platform's mail domain cannot be used
