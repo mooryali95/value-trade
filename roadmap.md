@@ -4,7 +4,10 @@
 - [x] Improve general asset-class copy, browse-versus-trade distinction, market filter reset, document failure states, offering steps/review, submission class filters and portfolio filter reset
 - [x] Complete leaf page metadata without changing functions or legal content
 - [x] Verify public home-to-market flow on desktop/mobile; 52 targeted regression tests passed
-- [ ] Verify offering, portfolio, trading and admin journeys with suitable signed-in accounts and populated instruments — session mint failed because backend was inaccessible; no demo data substituted
+- [ ] Verify offering and admin journeys with suitable signed-in accounts — earlier session mint failed because the backend was inaccessible; no demo data substituted
+- [x] Test available core investor journeys on 360/390px mobile with a temporary activated investor: anonymous redirect, access-request validation, market empty state, mobile menu, portfolio/order filters, realized-date validation, notification persistence, missing instrument, and Arabic/English layouts; no horizontal overflow or normal-state console/HTTP errors
+- [ ] Frontend: when session verification loses network access, protected investor routes show sign-in instead of a connection error with retry; reproduced on mobile and confirmed recovery after the network returns
+- [ ] Complete mobile listed-instrument, assistant, order placement/confirmation/cancellation and populated-portfolio verification — blocked by 0 published instruments (276 unpublished); no shared test listing was created
 - [ ] Final approval of company plans and operator/legal claims — waiting for owner-approved information; existing plans and legal copy preserved
 - [x] Add restrained institutional interface animations, frontend-only, preserving colleagues' work; verified desktop/mobile interactions and reduced-motion preference
 - [x] Assistant reads offering PDFs (prospectus) and summarises them
