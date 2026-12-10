@@ -102,6 +102,17 @@ function requestKind(joinMethod: string): "investor" | "join" | "new_company" {
 async function companyNames(companyId: string | null): Promise<{ ar: string | null; en: string | null }> {
   if (!companyId) return { ar: null, en: null };
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  // Same visibility rule as the public search (search_companies_public): only
+  // a company that has an owner is listed, so only its name may be e-mailed
+  // to an address the applicant chose.
+  const { data: owner } = await supabaseAdmin
+    .from("company_members")
+    .select("id")
+    .eq("company_id", companyId)
+    .eq("role", "owner")
+    .limit(1)
+    .maybeSingle();
+  if (!owner) return { ar: null, en: null };
   const { data } = await supabaseAdmin.from("companies").select("name_ar, name_en").eq("id", companyId).maybeSingle();
   return { ar: data?.name_ar ?? null, en: data?.name_en ?? null };
 }

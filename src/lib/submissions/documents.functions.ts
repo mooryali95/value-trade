@@ -118,32 +118,46 @@ export const uploadSubmissionDocument = createServerFn({ method: "POST" })
     return row;
   });
 
-/** Short-lived signed link; issued only after the row is readable by the caller. */
-export const getSubmissionDocumentUrl = createServerFn({ method: "POST" })
+/**
+ * Returns the file itself, never a link: the bytes are read only after the
+ * row is readable by the caller (RLS), so access ends the moment membership
+ * does and nothing shareable outlives the check.
+ */
+export const getSubmissionDocumentContent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => z.object({ documentId: z.string().uuid() }).parse(input))
-  .handler(async ({ data, context }) => {
+  .handler(async ({ data, context }): Promise<{ content: string; mimeType: string; fileName: string }> => {
     const { data: row, error } = await context.supabase
       .from("submission_documents")
-      .select("file_path, company_id, submission_id")
+      .select("file_path, file_name, mime_type, company_id, submission_id")
       .eq("id", data.documentId)
       .single();
     if (error || !row) throw new Error("DOCUMENT_NOT_FOUND");
-    // Only sign objects inside this document's own company/submission folder.
+    // Only read objects inside this document's own company/submission folder.
     if (!row.file_path.startsWith(pathPrefix(row.company_id, row.submission_id))) {
       console.error("[documents] file_path outside expected prefix", { documentId: data.documentId });
       throw new Error("DOCUMENT_NOT_FOUND");
     }
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: signed, error: signErr } = await supabaseAdmin.storage
-      .from(BUCKET)
-      .createSignedUrl(row.file_path, 120);
-    if (signErr || !signed) {
-      if (signErr) console.error("[documents] sign failed", signErr.name);
-      throw new Error("SIGN_FAILED");
+    const { data: blob, error: dlErr } = await supabaseAdmin.storage.from(BUCKET).download(row.file_path);
+    if (dlErr || !blob) {
+      if (dlErr) console.error("[documents] download failed", dlErr.name);
+      throw new Error("DOWNLOAD_FAILED");
     }
-    return { url: signed.signedUrl };
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    if (bytes.byteLength > MAX_BYTES) throw new Error("FILE_TOO_LARGE");
+    let binary = "";
+    const CHUNK = 0x8000;
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+    }
+    return {
+      content: btoa(binary),
+      // Only the upload allow-list is ever rendered by the browser.
+      mimeType: row.mime_type && ALLOWED.includes(row.mime_type) ? row.mime_type : "application/octet-stream",
+      fileName: row.file_name,
+    };
   });
 
 export const deleteSubmissionDocument = createServerFn({ method: "POST" })

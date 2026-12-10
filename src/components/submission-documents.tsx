@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import {
   listSubmissionDocuments,
   uploadSubmissionDocument,
-  getSubmissionDocumentUrl,
+  getSubmissionDocumentContent,
   deleteSubmissionDocument,
 } from "@/lib/submissions/documents.functions";
 
@@ -44,7 +44,7 @@ export function SubmissionDocuments({
 
   const listFn = useServerFn(listSubmissionDocuments);
   const uploadFn = useServerFn(uploadSubmissionDocument);
-  const urlFn = useServerFn(getSubmissionDocumentUrl);
+  const contentFn = useServerFn(getSubmissionDocumentContent);
   const deleteFn = useServerFn(deleteSubmissionDocument);
 
   const { data, isLoading, isError, refetch } = useQuery({
@@ -92,8 +92,22 @@ export function SubmissionDocuments({
 
   const open = async (documentId: string) => {
     try {
-      const { url } = await urlFn({ data: { documentId } });
-      window.open(url, "_blank", "noopener,noreferrer");
+      // The file is fetched through the permission check each time; the
+      // temporary address below only works inside this browser tab session.
+      const { content, mimeType, fileName } = await contentFn({ data: { documentId } });
+      const bytes = Uint8Array.from(atob(content), (c) => c.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: mimeType }));
+      const opened = window.open(url, "_blank", "noopener,noreferrer");
+      if (!opened) {
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = fileName;
+        a.rel = "noopener";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (e) {
       toast.error(mapError(e));
     }

@@ -6,7 +6,8 @@ import { z } from "zod";
  * "Forgot password": e-mails a recovery link that lands on
  * <canonical origin>/auth/update-password. Sent by the server so the link
  * never points at an origin chosen by the browser, and rate limited per IP
- * and per address. The answer is the same whether or not the address has an
+ * and per (address, IP) pair: the address counter is bound to the caller so
+ * a stranger cannot use up someone else's allowance. The answer is the same whether or not the address has an
  * account (Supabase Auth itself does not reveal it either).
  */
 const Input = z.object({ email: z.string().trim().toLowerCase().email().max(320) });
@@ -21,9 +22,10 @@ export const requestPasswordReset = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => Input.parse(input))
   .handler(async ({ data }): Promise<{ ok: true }> => {
     const { checkRateLimit, clientKeyFromRequest } = await import("@/lib/security/rate-limit.server");
+    const ipKey = clientKeyFromRequest(getRequest(), "password-reset-ip");
     const [ipOk, emailOk] = await Promise.all([
-      checkRateLimit(clientKeyFromRequest(getRequest(), "password-reset-ip"), 10, 3600),
-      checkRateLimit(await emailKey("password-reset-email", data.email), 3, 3600),
+      checkRateLimit(ipKey, 10, 3600),
+      checkRateLimit(await emailKey("password-reset-email", `${data.email}|${ipKey}`), 3, 3600),
     ]);
     if (!ipOk || !emailOk) throw new Error("RATE_LIMITED");
 

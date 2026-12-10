@@ -155,6 +155,13 @@
       "when": 1796536643353,
       "tag": "0021_harden_company_helpers_and_role_permissions_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796905984673,
+      "tag": "0022_bind_has_role_and_brand_institution_to_caller",
+      "breakpoints": true
     }
   ]
 }

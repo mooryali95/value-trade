@@ -594,7 +594,8 @@ http
       }
       return json(res, 404, { message: `Not available in the local e2e stack: ${url.pathname}` });
     } catch (e) {
-      console.error("[gateway]", req.method, req.url, e);
+      // Path only: query strings can carry e-mail addresses and tokens.
+      console.error("[gateway]", req.method, url.pathname, e instanceof Error ? e.message : "error");
       if (!res.headersSent)
         json(res, 500, { code: 500, error_code: "unexpected_failure", msg: "e2e gateway error" });
     }
